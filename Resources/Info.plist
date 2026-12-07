@@ -46,8 +46,17 @@
 	<array>
 		<string>MacOSX</string>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>de.foerther.barforge.finder-new-file</string>
+			<key>CFBundleURLSchemes</key>
+			<array><string>barforge-new-file</string></array>
+		</dict>
+	</array>
 	<key>CFBundleVersion</key>
-	<string>106</string>
+	<string>108</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>
@@ -78,6 +87,17 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Vorssaint · © 2026 Roland Foerther</string>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>de.foerther.barforge.finder-new-file.reorder</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>VorssaintForkRepository</key>

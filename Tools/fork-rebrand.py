@@ -178,6 +178,9 @@ def targets():
         yield from sorted((ROOT / base).rglob("*.swift"))
     yield ROOT / "Resources/Info.plist"
     yield from sorted((ROOT / "Resources").glob("*.lproj/*.strings"))
+    # The Finder extension's name shows in Finder and System Settings.
+    yield ROOT / "Resources/FinderNewFileExtension/Info.plist"
+    yield from sorted((ROOT / "Resources/FinderNewFileExtension").glob("*.lproj/*.strings"))
 
 
 def main(argv):
