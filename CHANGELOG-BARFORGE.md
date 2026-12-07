@@ -14,6 +14,56 @@ release's entries from this file first, then the notes of the Vorssaint releases
 it brings: those after the previous release's base up to its own, read from
 CHANGELOG.md.
 
+## [1.1.0-beta.2] - 2026-12-07
+
+Based on Vorssaint 3.4.6.
+
+### Added
+- Create documents in Finder with the included text, Office and iWork templates or your own files. Enable the Finder extension in System Settings to use the context menu. For iCloud Drive, add New File to the Finder toolbar. The extension carries Barforge's own identifiers, so it works next to an installed Vorssaint. Thanks to @hexwarrior6 and @buylife.
+- Copy text from screen has separate shortcuts for text and QR codes. Select an area to copy its text or the contents of a code, and open a web link from the confirmation. The QR shortcut defaults to ⌃⌥⌘R, since ⌃⌥⌘B pauses Time Tracking. Thanks to @vabhinavrao.
+- Record Mac audio, your microphone or both without recording the screen. If you quit while recording or the save folder is unavailable, you can recover the audio in Screen Recorder settings. Thanks to @fakepooh.
+- Drag a file from Command Bar search results into Finder to copy it with its original name, or into another app to attach it. Thanks to @Yeogibeom and @tevin-cole.
+- Open the Command Bar emoji grid with its own shortcut, navigate with the arrow keys and choose from three tile sizes. Barforge asks before using the macOS emoji picker's shortcut. Thanks to @iva-zhu.
+- The Command Bar calculator handles arithmetic with units, including rates such as `100 km / 2 h to km/h` and mixed measurements such as `5 ft 11 in in cm`. You can reuse the result in the next calculation. Thanks to @iva-zhu and @andy-kelly.
+- Add a description to a clipboard history item from its menu and find the item by it in clipboard history or the Command Bar, even after you copy it again. Thanks to @victorioustr.
+- Copy an image file in Finder, then open it in the Screenshot Editor from clipboard history. Thanks to @samanyudas.
+- Search the Features page by name or description to find a feature and open its settings.
+- Choose Install all during setup to select every feature your Mac supports. You can change individual selections before continuing. Thanks to @xandev641.
+- Press Shift while dragging to open the Shelf beside the pointer. Turn this on in Shelf settings. Thanks to @cvrpierre.
+- Name an external monitor in Energy → Displays to recognize it in brightness controls. This option appears for monitors your Mac can tell apart. Thanks to @Anest2009 and @asdafasgaed.
+- The volume mixer groups sources such as the iOS Simulator under "Other / System audio", which you can mute, adjust or send to another output. Thanks to @KushagraIndurkhya and @btopn.
+- Port Manager shows UDP ports that are waiting for traffic alongside listening TCP ports. Thanks to @bebricoOOOOOOf.
+- Keep Awake can keep an automatic session active through a brief charger interruption. Choose a delay of up to 60 seconds in the Power rule; the default is zero. Thanks to @ywu73 and @Backware.
+
+### Changed
+- Barforge is based on Vorssaint 3.4.6 and brings the further changes Vorssaint made since Barforge 1.1.0-beta.1, listed here, except those for the Dynamic Island with its AI Agents and for Fan Control, which Barforge does not include.
+- When several menu bar readings share one item, click a reading to see its details. Click another to switch, or the same one again to close them. Thanks to @wiggly-sheets.
+- The Uninstaller app picker shows how much disk space each app uses. Hover over a row for the last-opened date, or sort by name, size or last use. Thanks to @anthonyonazure.
+- Clipboard history cards open above the Dock with larger previews for links and colors. Click a card once to paste it into the previous app. Thanks to @muratozturkdev.
+- Clipboard history and window previews reuse thumbnails and free them when your Mac is low on memory. Thanks to @iva-zhu.
+- Window Layout shortcuts skip checking running apps when you have no saved window positions. A saved position stays tied to its original window even if macOS cannot tell when the app started. Thanks to @iva-zhu.
+- The window switcher follows the most recently focused window, even one that has just opened. Press Esc to cancel while it checks for new windows. Thanks to @LeLocTai.
+- Settings saved to the XDG file and exported backups are readable only by their owner. Use a destination that supports private files. Thanks to @whizzzkid.
+
+### Fixed
+- If macOS refuses to keep your Mac or display awake, Keep Awake turns off and releases any sleep protection it already requested. Thanks to @D4NH.
+- If macOS is slow to recognize a monitor's brightness controls after wake, Barforge tries again so the brightness keys keep working, also with monitors that lock their brightness controls in HDR. Brightness can control two identical monitors when their connection details identify one of them. Thanks to @Narangor and @davidmessem.
+- Monitor speaker volume limits still apply if you switch outputs or turn off speaker controls mid-adjustment. Barforge verifies the monitor's connection before unmuting, and the mixer shows mute only when the monitor confirms it. Thanks to @trenaryja.
+- Mic Mute checks even a small positive gain and warns when silence cannot be confirmed. Adjusting an input in the mixer during a pending restoration gives you control of all its channels, and microphones stay muted if a headset reconnects while another device appears. Thanks to @JosueM1109.
+- Dragging a playing app's volume through 100% in the mixer keeps its audio playing. Thanks to @Mahmutakin99.
+- The window switcher keeps its search field inside the panel and readable on light backgrounds, and skips the watermark overlay in Feishu and Lark. Thanks to @iva-zhu and @musaAmir.
+- Mouse Navigation and Quit Protection resume after macOS disables an input filter and the session becomes available again. Thanks to @iva-zhu.
+- Copy remains available on screenshot previews, and copying again after Save and Copy reuses the saved file. Automatic copying respects a newer clipboard item. Thanks to @kieled.
+- The screenshot editor allows Undo while typing a caption and asks before discarding one when it closes. Thanks to @iva-zhu.
+- Extra Brightness hides its overlay while the macOS screenshot picker is open so you can select the window underneath. Thanks to @morhaf-ko.
+- Shelf stays responsive while it looks up renamed files or waits for a slow drive, and a thumbnail update during a drag preserves the gesture. Thanks to @iva-zhu.
+- Switching media tools clears incompatible files. Each workspace keeps its own selection and trim range. Thanks to @xandev641.
+- Scroll while dragging to select text in Scratchpad. Thanks to @Bald-M.
+- Disk Image Installer prompts accept clicks and keyboard input while another app is in full screen. Thanks to @erdmee.
+- Camera Preview fits wide and portrait video inside the floating mirror. Thanks to @iva-zhu and @amithm7.
+- The Homebrew installed-package filter fits the menu panel with long labels and package counts. Thanks to @blakster and @andrewcdelaney.
+- Cleaner leaves caches and logs that only share a vendor with an installed audio plugin unchecked, and keeps a login item when it cannot confirm the executable is gone. Thanks to @heisdanne.
+
 ## [1.1.0-beta.1] - 2026-11-22
 
 Based on Vorssaint 3.4.4.
