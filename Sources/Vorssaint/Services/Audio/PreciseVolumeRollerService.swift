@@ -25,7 +25,8 @@ final class PreciseVolumeRollerService: ObservableObject {
     /// Monitor speaker steps bypass the system, so their volume click plays
     /// on release here. Waits for both the release and the step's adjustment,
     /// so a step that did not land plays no click.
-    private var feedback: (key: Int32, step: Int, applied: Bool, released: Bool)?
+    private var feedback: (key: Int32, step: Int, monitorTarget: BrightnessSupport.SpeakerTarget?,
+                           applied: Bool, released: Bool)?
     private var feedbackStep = 0
     private static let volumeFeedback = NSSound(
         contentsOfFile: "/System/Library/LoginPlugins/BezelServices.loginPlugin/Contents/Resources/volume.aiff",
@@ -262,14 +263,18 @@ final class PreciseVolumeRollerService: ObservableObject {
             return true
         }
         let held = monitorVolumeKeysHeld[press.action]
-        if !press.isRepeat { monitorVolumeKeysHeld[press.action] = nil }
+        if !press.isRepeat {
+            monitorVolumeKeysHeld[press.action] = nil
+            // A new gesture supersedes a pending monitor click, even when macOS owns it.
+            if feedback?.monitorTarget != nil { feedback = nil }
+        }
         if press.isRepeat && held == nil { return false }
         guard let fine = BrightnessSupport.volumeKeyFineness(
             option: flags.contains(.maskAlternate), shift: flags.contains(.maskShift),
             commandOrControl: !flags.isDisjoint(with: [.maskCommand, .maskControl])),
               BrightnessService.shared.wantsMonitorVolumeKeys,
               let output = AppVolumeMixer.shared.monitorOutput,
-              press.action != .toggleMute || output.muted != nil else {
+              press.action != .toggleMute || output.canToggleMute else {
             if !press.isRepeat {
                 DispatchQueue.main.async { BrightnessService.shared.rescanForUnclaimedVolumeKey() }
             }
@@ -295,7 +300,7 @@ final class PreciseVolumeRollerService: ObservableObject {
         feedback = PreciseVolumeKeyEvents.playsFeedback(
             setting: UserDefaults.standard.bool(forKey: "com.apple.sound.beep.feedback"),
             option: flags.contains(.maskAlternate), shift: flags.contains(.maskShift))
-            ? (code, step, false, false) : nil
+            ? (code, step, target, false, false) : nil
         DispatchQueue.main.async { [weak self] in
             self?.applyMonitorVolumeKey(action, target: target, fine: fine || precise, step: step)
         }
@@ -336,17 +341,41 @@ final class PreciseVolumeRollerService: ObservableObject {
 
     /// The click macOS plays after a volume change, under its "Play feedback
     /// when volume is changed" setting.
-    static func playVolumeFeedback() {
-        guard UserDefaults.standard.bool(forKey: "com.apple.sound.beep.feedback") else { return }
-        volumeFeedback?.stop()
-        volumeFeedback?.play()
+    static var volumeFeedbackEnabled: Bool {
+        UserDefaults.standard.bool(forKey: "com.apple.sound.beep.feedback")
+    }
+
+    static func playVolumeFeedback(on deviceUID: String? = nil) {
+        guard volumeFeedbackEnabled else { return }
+        playVolumeClick(on: deviceUID)
+    }
+
+    private static func playVolumeClick(on deviceUID: String? = nil) {
+        guard let sound = volumeFeedback else { return }
+        sound.stop()
+        sound.playbackDeviceIdentifier = deviceUID
+        guard sound.playbackDeviceIdentifier == deviceUID else { return }
+        sound.play()
     }
 
     private func playFeedbackIfReady() {
         guard let feedback, feedback.applied, feedback.released else { return }
-        self.feedback = nil
-        Self.volumeFeedback?.stop()
-        Self.volumeFeedback?.play()
+        guard let target = feedback.monitorTarget else {
+            self.feedback = nil
+            Self.playVolumeClick()
+            return
+        }
+        guard let device = target.deviceID, AppVolumeMixer.shared.monitorOutput?.target == target else {
+            self.feedback = nil
+            return
+        }
+        BrightnessService.shared.confirmDefaultOutputUID(for: device) { [weak self] uid in
+            guard let self, self.feedback?.step == feedback.step else { return }
+            self.feedback = nil
+            guard let uid, AppVolumeMixer.shared.monitorOutput?.target == target else { return }
+            // Keep playback on the confirmed device if the default changes again.
+            Self.playVolumeClick(on: uid)
+        }
     }
 
     /// Shows the monitor's level after a key moved it in the brightness overlay.

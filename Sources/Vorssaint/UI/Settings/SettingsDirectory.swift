@@ -190,6 +190,7 @@ enum SettingsDirectory {
             keywords: [s.showMenuBarIcon, FeatureStrings.generalSettings(language).menuBarIconTitle,
                        FeatureStrings.generalSettings(language).iconMissingTitle, "SF Symbols"]))
         items.append(SettingsSearchSupport.scrollingScreenshotItem(language: language))
+        items.append(SettingsSearchSupport.qrScanItem(s))
         let alerts = FeatureStrings.monitorAlerts(language)
         items.append(SettingsSearchItem(
             id: .setting(.monitorAlerts), destination: FeatureSettingsDestination(.monitor, sectionAnchor: .monitorAlerts),
@@ -218,6 +219,7 @@ enum SettingsDirectory {
                          state: SettingsSearchState)
         -> [(title: String, items: [SettingsDirectoryItem])] {
         let categories = FeatureStrings.settingsCategories(language)
+        let finderNewFile = FeatureStrings.finderNewFile(language)
         let quitProtection = FeatureStrings.quitProtection(language)
         let brightness = FeatureStrings.brightness(language)
         let bluetooth = FeatureStrings.bluetoothSleep(language)
@@ -441,9 +443,15 @@ enum SettingsDirectory {
                                         (.finderCutPaste, [s.cutPasteEnable]),
                                         (.finderRename,
                                          [FeatureStrings.finderRename(language).enableLabel]),
+                                         (.finderNewFile,
+                                          [finderNewFile.title, finderNewFile.enable, finderNewFile.extensionWarning,
+                                            finderNewFile.restoreToolbar, finderNewFile.customTitle, finderNewFile.addItem,
+                                            finderNewFile.menuName, finderNewFile.fileName, finderNewFile.suffixLabel,
+                                            finderNewFile.templateLabel]
+                                            + FinderNewFileKind.allCases.map { $0.title(finderNewFile) }),
                                        ]),
                 SettingsDirectoryItem(page: .shelf, title: s.shelfName, icon: "tray.full",
-                                      keywords: [s.shelfEnable, s.shelfDropZoneToggle, s.shelfEdgeToggle,
+                                      keywords: [s.shelfEnable, s.shelfShiftToggle, s.shelfDropZoneToggle, s.shelfEdgeToggle,
                                                  s.shelfClearOnClose, s.shelfShortcutFinderSelection]),
                 SettingsDirectoryItem(page: .media, title: s.mediaName, icon: "photo.on.rectangle.angled",
                                       keywords: ["PDF", "GIF", "PNG", "JPEG", "convert", "resize", "watermark",

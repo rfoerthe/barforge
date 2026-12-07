@@ -34,6 +34,11 @@ enum MixerFeatureTests {
         suite.expectClose(Double(MixerRoutingSupport.gain(forVolume: 2)), 2, "the boost range keeps its ceiling")
         suite.expectClose(Double(MixerRoutingSupport.gain(forVolume: -1)), 0, "a level below zero never plays")
         suite.expect(MixerRoutingSupport.displayPercent(forVolume: 0.456) == 46, "a volume shows as a rounded percent")
+        suite.expect(MixerRoutingSupport.inputPercentText(forVolume: 0) == "0%"
+                    && MixerRoutingSupport.inputPercentText(forVolume: Double(Float(0.005))) == "<1%"
+                    && MixerRoutingSupport.inputPercentText(forVolume: 0.00005) == "<1%"
+                    && MixerRoutingSupport.inputPercentText(forVolume: 0.456) == "46%",
+                    "input gain labels reserve 0% for zero and keep positive residuals visible")
         suite.expect(MixerRoutingSupport.displayPercent(forVolume: 2) == 200, "a boosted volume shows above 100%")
         suite.expect(MixerRoutingSupport.displayPercent(forVolume: .infinity) == 0, "infinity shows as 0% instead of trapping")
         suite.expect(MixerRoutingSupport.displayPercent(forVolume: -.infinity) == 0, "negative infinity shows as 0%")
@@ -360,6 +365,14 @@ enum MixerFeatureTests {
         suite.expect([pid_t(-1), 0].allSatisfy {
             resolvedOwningApp(responsible: $0, pid: $0, regularApps: [-1, 0]) == nil
         }, "a non-positive pid is never a row key")
+        suite.expect(MixerRoutingSupport.keepsTapAtUnity(volume: 1, isPlaying: true, engineMatchesRoute: true),
+                     "a playing app keeps its tap when the slider passes through 100%, so the sound does not drop")
+        suite.expect(!MixerRoutingSupport.keepsTapAtUnity(volume: 1, isPlaying: false, engineMatchesRoute: true),
+                     "a quiet app at 100% gives its tap back, where the switch cannot be heard")
+        suite.expect(!MixerRoutingSupport.keepsTapAtUnity(volume: 1, isPlaying: true, engineMatchesRoute: false),
+                     "a tap on another output or other objects is not kept at 100%")
+        suite.expect(!MixerRoutingSupport.keepsTapAtUnity(volume: 0.99, isPlaying: true, engineMatchesRoute: true),
+                     "below 100% the tap is needed anyway, not merely kept")
         suite.expect(!MixerRoutingSupport.requiresEngine(volume: 1,
                                                    selectedOutputDeviceUID: nil,
                                                    targetOutputDeviceUID: "BuiltInSpeakerDevice",
@@ -813,6 +826,9 @@ enum MixerFeatureTests {
         } ?? ""
         suite.expect(teardownQueueSetup.contains("maxConcurrentOperationCount"),
                "engine teardown runs on a queue with a concurrency bound, not one thread and not one per engine")
+        suite.expect(mixerCode.contains("keepsTapAtUnity(app, engine: engine) {")
+                     && mixerCode.contains("guard appNeedsEngine(app) || (keepsAtUnity && !clockIsGone) else {"),
+                     "both routing and reconcile keep a playing app's tap at 100%")
         suite.expect(mixerCode.contains("let gain = box.value * ramp.next(toward: compensation.value, hostTime: now.pointee.mHostTime)")
                      && mixerCode.contains("let currentGain = box.value * ramp.next(toward: compensation.value, hostTime: now.pointee.mHostTime)")
                      && mixerCode.components(separatedBy: "let ramp = TapLevelRamp()").count == 3,
@@ -828,7 +844,7 @@ enum MixerFeatureTests {
             } ?? ""
         suite.expect(levelWatch.contains("mSelector: kAudioProcessPropertyDevices")
                      && levelWatch.contains("mScope: kAudioObjectPropertyScopeOutput")
-                     && mixerCode.components(separatedBy: "LevelCompensationWatch.started(objects: objects)").count == 3,
+                     && mixerCode.components(separatedBy: "LevelCompensationWatch.started(objects: objects").count == 3,
                      "both engines follow the app to another output, on the scope the HAL announces it")
         let engineInits = ["init?(objects: [AudioObjectID], gain: Float, outputDeviceUID: String)",
                            "init?(appID: String, objects: [AudioObjectID], gain: Float, clockDeviceUID: String)"]
@@ -1712,10 +1728,13 @@ enum MixerFeatureTests {
         suite.expect(MixerRender.sourceChannel(for: 1, sourceChannels: 1) == 0,
                "a single channel is copied to the right as well as the left")
 
-        // The panel is not compiled into this target. Pin the three attachment
-        // sites for this regression instead of trying to parse arbitrary SwiftUI.
+        // The panel is not compiled into this target. Pin the attachment site
+        // for this regression instead of trying to parse arbitrary SwiftUI.
         let panel = (try? String(contentsOfFile: "Sources/Vorssaint/UI/MenuPanel/MixerSection.swift",
                                  encoding: .utf8)) ?? ""
+        suite.expect(panel.contains("mixer.resetVolume(for: app)")
+                     && !panel.contains("mixer.setVolume(1, for: app)"),
+                     "the panel's explicit reset control releases an unnecessary tap")
         func section(from start: String, to end: String) -> String {
             guard let lower = panel.range(of: start),
                   let upper = panel.range(of: end, range: lower.upperBound..<panel.endIndex) else { return "" }

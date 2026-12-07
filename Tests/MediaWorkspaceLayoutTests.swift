@@ -4,6 +4,7 @@
 
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Exercises the production tool picker binding and native drop registration
 /// without displaying a window, capturing pixels, or sending any input to the
@@ -30,6 +31,21 @@ enum MediaWorkspaceLayoutTests {
             return view
         }
         func updateNSView(_ view: NSView, context: Context) { fixture.pickerView = view }
+    }
+
+    enum AppFeature {
+        static var mediaTools = Feature()
+        struct Feature { var isAvailable = true }
+    }
+
+    final class DropFixture {
+        var tool = MediaTool.videoCompressor
+        var running = false
+        var pendingDrop: UUID?
+        var inputs: [URL] = []
+        var rejections = 0
+        func reset(for workspace: DropFixture) {}
+        func rejectUnsupportedInput() { rejections += 1 }
     }
 
     final class PanelBudget: ObservableObject {
@@ -208,13 +224,94 @@ enum MediaWorkspaceLayoutTests {
         func types(in view: NSView) -> Set<NSPasteboard.PasteboardType> {
             view.subviews.reduce(into: Set(view.registeredDraggedTypes)) { $0.formUnion(types(in: $1)) }
         }
-        let input = NSHostingView(rootView: Input())
-        input.frame = CGRect(x: 0, y: 0, width: 300, height: 70)
-        input.layoutSubtreeIfNeeded()
-        _ = input.fittingSize
-        // SwiftUI registers broad transport types and filters the requested
-        // file URL type in its own drop coordinator.
-        suite.expect(settle { !types(in: input).isEmpty },
-               "media retains its native direct file drop target")
+        for direct in [true, false] {
+            let input = NSHostingView(rootView: Input(acceptsDirectDrops: direct))
+            input.frame = CGRect(x: 0, y: 0, width: 300, height: 70)
+            input.layoutSubtreeIfNeeded()
+            _ = input.fittingSize
+            suite.expect(direct ? settle { !types(in: input).isEmpty } : types(in: input).isEmpty,
+                         "the media tool accepts a direct drop while the Files session leaves its chooser in control")
+        }
+        inputDelivery(suite, settle: settle)
+    }
+
+    private static func inputDelivery(_ suite: TestSuite, settle: (() -> Bool) -> Bool) {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        func provider(_ url: URL) -> NSItemProvider {
+            NSItemProvider(item: url as NSURL, typeIdentifier: UTType.fileURL.identifier)
+        }
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+            let image = directory.appendingPathComponent("sample.png")
+            let video = directory.appendingPathComponent("clip.mp4")
+            let note = directory.appendingPathComponent("notes.txt")
+            for url in [image, video, note] { try Data([0]).write(to: url) }
+            let selection = DropFixture()
+            let receiver = Input(acceptsDirectDrops: true, fixture: selection)
+            for (tool, url) in [(MediaTool.videoCompressor, video), (.gifMaker, video),
+                                (.imageCompressor, image), (.textExtractor, image)] {
+                selection.tool = tool
+                selection.inputs = []
+                suite.expect(receiver.acceptDrop([provider(url)]) && settle { selection.inputs == [url] },
+                             "Finder file reaches the selected \(tool.rawValue) tool")
+            }
+            selection.tool = .imageCompressor
+            selection.inputs = []
+            suite.expect(receiver.acceptDrop([provider(image), provider(note)])
+                            && settle { selection.rejections == 1 } && selection.inputs.isEmpty,
+                         "unsupported companions cannot be dropped silently from an image batch")
+            let second = directory.appendingPathComponent("second.png")
+            try Data([1]).write(to: second)
+            suite.expect(receiver.acceptDrop([provider(second), provider(image)])
+                            && settle { selection.inputs == [second, image] },
+                         "a supported image batch arrives together in provider order")
+            selection.running = true
+            suite.expect(!receiver.acceptDrop([provider(image)]) && selection.inputs == [second, image],
+                         "dropping on a running conversion cannot replace the active inputs")
+            selection.running = false
+            suite.expect(receiver.acceptDrop([provider(image)]), "a drop can start loading while idle")
+            selection.running = true
+            suite.expect(settle { selection.pendingDrop == nil } && selection.inputs == [second, image]
+                            && selection.rejections == 1,
+                         "a conversion started during provider loading keeps its inputs and running state")
+            selection.running = false
+            receiver.changeTool(to: .textExtractor)
+            suite.expect(selection.inputs.isEmpty, "Text clears an Image batch instead of silently processing its first file")
+            let jpg = directory.appendingPathComponent("photo.jpg")
+            try Data([0]).write(to: jpg)
+            for (start, end, url, keep) in [
+                (MediaTool.imageCompressor, MediaTool.videoCompressor, jpg, false),
+                (.imageCompressor, .gifMaker, jpg, false),
+                (.videoCompressor, .imageCompressor, video, false),
+                (.gifMaker, .textExtractor, video, false),
+                (.videoCompressor, .gifMaker, video, true),
+                (.gifMaker, .videoCompressor, video, true),
+                (.imageCompressor, .textExtractor, jpg, true),
+                (.textExtractor, .imageCompressor, jpg, true),
+            ] {
+                receiver.changeTool(to: start)
+                receiver.setInputs([url])
+                suite.expect(selection.inputs == [url], "the starting tool accepts the selection")
+                receiver.changeTool(to: end)
+                suite.expect(selection.inputs == (keep ? [url] : []),
+                             "\(start) to \(end) retains only a compatible selection")
+            }
+            receiver.changeTool(to: .videoCompressor)
+            receiver.setInputs([video])
+            receiver.setInputs([jpg])
+            suite.expect(selection.inputs == [video] && selection.rejections == 2,
+                         "an incompatible picker result leaves the current movie selected")
+            selection.running = true
+            receiver.setInputs([jpg])
+            suite.expect(selection.inputs == [video] && selection.rejections == 2,
+                         "rejecting a picker result preserves a running job's status")
+            suite.expect(MediaTool.imageCompressor.acceptsInputs([jpg]), "the image exists before running")
+            try FileManager.default.removeItem(at: jpg)
+            suite.expect(!MediaTool.imageCompressor.acceptsInputs([jpg]),
+                         "rechecking at Start rejects a removed image even if its URL cached the file type")
+        } catch {
+            suite.expect(false, "could not create media drop fixture: \(error)")
+        }
     }
 }

@@ -39,7 +39,8 @@ enum MonitorVolumeRoutingTests {
         var monitorVolumeKeysHeld: [BrightnessSupport.VolumeKeyAction: BrightnessSupport.SpeakerTarget] = [:]
         var gate = PreciseVolumeRollerGate()
         var feedbackStep = 0
-        var feedback: (key: Int32, step: Int, applied: Bool, released: Bool)?
+        var feedback: (key: Int32, step: Int, monitorTarget: BrightnessSupport.SpeakerTarget?,
+                       applied: Bool, released: Bool)?
         var clicks = 0
         func playFeedbackIfReady() {
             guard let feedback, feedback.applied, feedback.released else { return }
