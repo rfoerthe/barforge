@@ -16,6 +16,7 @@ enum PowerManagementTests {
         pmset(suite)
         classifier(suite)
         format(suite)
+        history(suite)
     }
 
     private static func catalog(_ suite: TestSuite) {

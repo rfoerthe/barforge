@@ -2,15 +2,29 @@
 
 As of 08 Dec 2026 · Target: the next feature release after Barforge 1.1.0 (Swift 6.2, macOS 26)
 
-> **Status (08 Dec 2026):** M0 and M1 are done on the branch `claude/power-management-feature-999c16`.
+> **Status (08 Dec 2026):** M0, M1 and M2 are done on the branch `claude/power-management-feature-999c16`.
 > - M0: the shared SQLite wrapper, the catalog entry, the Settings page with the recording switch, strings in all
 >   15 languages and the `power-management` test suite.
 > - M1: the live blocker list in the menu panel with a summary line, "Show all" for short tasks and normal behavior,
 >   and "Quit" for regular apps. The classification was checked against the live data of a Mac with `caffeinate -i`
 >   and audio playback; it matches the "sleep prevented by" list of `pmset -g`. Panel texts are English and German;
 >   the other languages use English until M6.
-> - Not yet checked by hand in the running app: the Feature Hub, the Settings page and the panel section.
-> - Next: M2 (own recording).
+> - M2: `PowerEventRecorder` writes sleep, wake, display sleep, lock and session switches, shutdown, the power source
+>   and a heartbeat into `PowerHistoryStore` (`powerhistory.db`, owner-only, WAL); `PMTimeline` turns the events into
+>   the state and power lanes. Deviations from the plan, all deliberate:
+>   - No `IORegisterForSystemPower`: `NSWorkspace` `willSleep` / `didWake` carry the same moments for the recorder,
+>     and DarkWake, which only the IOKit messages would add, comes from the log in M3.
+>   - The heartbeat is compacted: a heartbeat right after a heartbeat moves that row instead of adding one, so a
+>     month costs a few thousand rows, not tens of thousands.
+>   - A restart of the Mac is found with `kern.boottime`: the boot is written, and if the Mac was last seen awake an
+>     inferred shutdown at that moment ends the awake time. `willPowerOff` also comes for a logout, so shutdowns
+>     after the current boot are removed at launch, and a heartbeat after a shutdown ends the off time.
+>   - The battery charge is written when it moved by 5 points, reached 100 % or the source changed.
+>   - The decisions sit in `PMRecording` (pure, tested); the timeline is replayed from the latest anchor (`appStart`,
+>     `appStop`, `boot`, `shutdown`) before the range asked for.
+> - Not yet checked by hand in the running app: the Feature Hub, the Settings page, the panel section and a recorded
+>   day in the database (the system reads the recorder uses were checked live).
+> - Next: M3 (log import).
 
 ## 1. Goal and scope
 
@@ -150,7 +164,7 @@ It is documented, robust and independent of the log format, but only sees what h
 
 | Source | Event |
 |---|---|
-| `IORegisterForSystemPower` | `kIOMessageSystemWillSleep`, `kIOMessageSystemWillPowerOn`, `kIOMessageSystemHasPoweredOn` |
+| ~~`IORegisterForSystemPower`~~ | Not used (see the status above): `NSWorkspace` covers sleep and wake |
 | `NSWorkspace` | `willSleep`, `didWake`, `screensDidSleep`, `screensDidWake`, `willPowerOff`, `sessionDidResignActive` / `sessionDidBecomeActive` |
 | `DistributedNotificationCenter` | `com.apple.screenIsLocked` / `com.apple.screenIsUnlocked`, as in Time Tracking |
 | `IOPSNotificationCreateRunLoopSource` | Switching between power adapter and battery, charge level |
@@ -176,7 +190,7 @@ Sources/Vorssaint/
       PMRetention.swift                  // what is older than 30 days, compaction
   Services/PowerManagement/
     PowerManagementService.swift         // ObservableObject .shared, syncWithPreferences(), shutdown()
-    PowerEventRecorder.swift             // IORegisterForSystemPower, NSWorkspace, lock, IOPS, heartbeat
+    PowerEventRecorder.swift             // NSWorkspace, lock, IOPS, heartbeat
     PowerHistoryStore.swift              // SQLite schema, writes, range queries, retention
     PowerLogImporter.swift               // `pmset -g log` via BoundedProcessRunner, incremental
     SleepBlockerMonitor.swift            // polling while visible: assertions, kernel, pmset -g

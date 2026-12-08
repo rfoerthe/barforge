@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Roland Foerther
+
+import Foundation
+
+/// What happened. The raw values are stored in the database: never rename one.
+enum PMEventKind: String, CaseIterable {
+    /// Barforge started recording (launch, or the feature turned on).
+    case appStart
+    /// Barforge stopped recording (quit, or the feature turned off).
+    case appStop
+    /// Barforge is still recording; only the latest one is kept.
+    case heartbeat
+    /// The Mac started up (from `kern.boottime`).
+    case boot
+    /// The Mac is shutting down, or was off. `detail` "inferred" when it was
+    /// derived from a reboot nobody saw coming.
+    case shutdown
+    case sleep, wake, darkWake
+    case displayOn, displayOff
+    /// The screen locked, or (`detail` "session") another user took over.
+    case lock, unlock
+    /// The power source or the battery charge changed (`PMPowerReading`).
+    case powerSource
+}
+
+/// Who saw it.
+enum PMEventSource: String {
+    /// Barforge's own observers.
+    case recorder
+    /// `pmset -g log` (M3).
+    case log
+}
+
+/// One recorded event.
+struct PMEvent: Equatable {
+    var at: Date
+    var kind: PMEventKind
+    /// The reason ("Idle Sleep", "HID Activity"), a `PMPowerReading`, or a note.
+    var detail: String?
+    var source: PMEventSource = .recorder
+
+    init(at: Date, kind: PMEventKind, detail: String? = nil, source: PMEventSource = .recorder) {
+        self.at = at
+        self.kind = kind
+        self.detail = detail
+        self.source = source
+    }
+
+    /// The events that reset everything before them; reading a range starts
+    /// at the latest of these before it.
+    static let anchorKinds: Set<PMEventKind> = [.appStart, .appStop, .boot, .shutdown]
+}
+
+enum PMPowerSourceKind: String, Equatable {
+    case ac, battery, ups
+}
+
+/// The power source and, on a Mac with a battery, its charge. Stored as the
+/// event detail: "battery 54", "ac 80", "ac".
+struct PMPowerReading: Equatable {
+    let source: PMPowerSourceKind
+    let charge: Int?
+
+    init(source: PMPowerSourceKind, charge: Int? = nil) {
+        self.source = source
+        self.charge = charge
+    }
+
+    init?(detail: String?) {
+        let parts = detail?.split(separator: " ") ?? []
+        guard let first = parts.first, let source = PMPowerSourceKind(rawValue: String(first)) else { return nil }
+        self.init(source: source, charge: parts.count > 1 ? Int(parts[1]) : nil)
+    }
+
+    var detail: String { charge.map { "\(source.rawValue) \($0)" } ?? source.rawValue }
+}
+
+/// The state of the Mac at a moment, for the State lane.
+enum PMState: String, CaseIterable {
+    case active, locked, displayOff, darkWake, sleep, off, unknown
+}
+
+/// A stretch of time with one value.
+struct PMInterval<Value: Equatable>: Equatable {
+    let start: Date
+    let end: Date
+    let value: Value
+
+    var duration: TimeInterval { end.timeIntervalSince(start) }
+}

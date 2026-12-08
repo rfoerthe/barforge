@@ -456,6 +456,9 @@ if (( TEST )); then
         Sources/Vorssaint/Core/PowerManagement/PMAssertion.swift
         Sources/Vorssaint/Core/PowerManagement/PMPmsetSettings.swift
         Sources/Vorssaint/Core/PowerManagement/PMBlockerClassifier.swift
+        Sources/Vorssaint/Core/PowerManagement/PMEvent.swift
+        Sources/Vorssaint/Core/PowerManagement/PMTimeline.swift
+        Sources/Vorssaint/Core/PowerManagement/PMRecording.swift
         Sources/Vorssaint/Core/TimeTrackingStrings+ChineseSimplified.swift
         Sources/Vorssaint/Core/TimeTrackingStrings+ChineseTraditionalHK.swift
         Sources/Vorssaint/Core/TimeTrackingStrings+ChineseTraditionalTW.swift
@@ -490,6 +493,7 @@ if (( TEST )); then
         Sources/Vorssaint/Core/TimeTracking/TTWeekLayout.swift
         Sources/Vorssaint/Services/SQLite/SQLiteDatabase.swift
         Sources/Vorssaint/Services/TimeTracking/TimeTrackingDatabase.swift
+        Sources/Vorssaint/Services/PowerManagement/PowerHistoryStore.swift
         Sources/Vorssaint/Services/TimeTracking/TimeTrackingTagwerkImport.swift
         Sources/Vorssaint/Services/TimeTracking/TimeTrackingEngine.swift
         Sources/Vorssaint/Services/TimeTracking/TimeTrackingPDF.swift
