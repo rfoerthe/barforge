@@ -67,7 +67,7 @@ final class TimeTrackingDatabase {
 
     let directory: URL
     private let container: URL?
-    let connection: TimeTrackingSQLite
+    let connection: SQLiteDatabase
     private var dataVersion = 0
 
     var fileURL: URL { directory.appendingPathComponent(Self.fileName) }
@@ -85,7 +85,7 @@ final class TimeTrackingDatabase {
         let url = directory.appendingPathComponent(Self.fileName)
         // SQLite gives the -wal and -shm files the mode of the database file.
         Self.makePrivateFile(at: url)
-        connection = try TimeTrackingSQLite(url: url)
+        connection = try SQLiteDatabase(url: url)
         try connection.setBusyTimeout(seconds: 5)
         _ = try connection.text("PRAGMA journal_mode = WAL")
         try connection.execute("PRAGMA synchronous = NORMAL")
@@ -178,7 +178,7 @@ final class TimeTrackingDatabase {
 
     /// Creates missing tables and columns and lifts the schema to version 3
     /// (`store.rs` `init_schema`, without the import of the old `tagwerk.md`).
-    static func initSchema(_ db: TimeTrackingSQLite) throws {
+    static func initSchema(_ db: SQLiteDatabase) throws {
         try db.transaction {
             let version = try db.integer("PRAGMA user_version") ?? 0
             if version > schemaVersion { throw TimeTrackingDatabaseError.newerSchema(version) }
@@ -283,9 +283,9 @@ final class TimeTrackingDatabase {
         days.removeAll { $0.isEmpty }
     }
 
-    private static func loadBetween(_ db: TimeTrackingSQLite, _ from: String, _ to: String) throws -> [TTDay] {
+    private static func loadBetween(_ db: SQLiteDatabase, _ from: String, _ to: String) throws -> [TTDay] {
         var days: [TTDay] = []
-        let range: [TimeTrackingSQLiteValue] = [.text(from), .text(to)]
+        let range: [SQLiteValue] = [.text(from), .text(to)]
         func day(_ text: String) -> Int? {
             TTDate(iso: text).map { TTDay.index(of: $0, in: &days) }
         }
@@ -338,17 +338,17 @@ final class TimeTrackingDatabase {
         return days.filter { !$0.isEmpty }
     }
 
-    private static func deleteDay(_ db: TimeTrackingSQLite, _ date: TTDate) throws {
+    private static func deleteDay(_ db: SQLiteDatabase, _ date: TTDate) throws {
         for table in ["absences", "auto_counting", "periods", "breaks", "day_marks", "work_blocks"] {
             try db.run("DELETE FROM \(table) WHERE date = ?1", [.text(date.iso)])
         }
     }
 
     /// Replaces all rows of a day (an empty day is only deleted).
-    private static func writeDay(_ db: TimeTrackingSQLite, _ d: TTDay) throws {
+    private static func writeDay(_ db: SQLiteDatabase, _ d: TTDay) throws {
         try deleteDay(db, d.date)
         if d.isEmpty { return }
-        let key = TimeTrackingSQLiteValue.text(d.date.iso)
+        let key = SQLiteValue.text(d.date.iso)
         for (i, p) in d.periods.enumerated() {
             try db.run("INSERT INTO periods (date, idx, from_s, to_s) VALUES (?1, ?2, ?3, ?4)",
                        [key, .int(i), .int(p.from), .int(p.to)])

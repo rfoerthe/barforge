@@ -226,6 +226,7 @@ enum SettingsDirectory {
         let barStyle = FeatureStrings.menuBarAppearance(language)
         let previews = FeatureStrings.windowPreviewExclusions(language)
         let timeTracking = FeatureStrings.timeTrackingSettings(language)
+        let powerManagement = FeatureStrings.powerManagement(language)
         var liquidGlass: [String] = []
 #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
@@ -295,6 +296,12 @@ enum SettingsDirectory {
                                         .init([bluetooth.restoreToggle], feature: .bluetoothSleep,
                                               when: state.hardware.bluetoothSleep && state.on(DefaultsKey.bluetoothSleepEnabled)),
                                        ]),
+                SettingsDirectoryItem(page: .powerManagement,
+                                      title: powerManagement.title,
+                                      icon: AppFeature.powerManagement.symbolName,
+                                      keywords: [powerManagement.recordToggle, "power management", "sleep",
+                                                 "power state", "DarkWake", "assertion", "pmset",
+                                                 "prevent sleep", "wake reason"]),
                 SettingsDirectoryItem(page: .monitor, title: s.tabMonitor, icon: "chart.line.uptrend.xyaxis",
                                        keywords: [s.menuBarSpacingLabel, s.menuBarHideIconToggle, barStyle.label,
                                                   barStyle.bars, barStyle.values, s.monitorSeparateMenuBarMetrics,

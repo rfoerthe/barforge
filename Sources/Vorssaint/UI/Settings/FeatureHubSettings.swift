@@ -1182,6 +1182,7 @@ extension AppFeature {
         case .portManager: return FeatureStrings.portManager(language).title
         case .diskAnalyzer: return FeatureStrings.diskAnalyzer(language).title
         case .timeTracking: return FeatureStrings.timeTracking(language).title
+        case .powerManagement: return FeatureStrings.powerManagement(language).title
         case .homebrew: return s.homebrewName
         case .appUpdates: return FeatureStrings.appUpdates(language).pageTitle
         case .monitorCPU: return s.monitorShowCPU
@@ -1265,6 +1266,7 @@ extension AppFeature {
         case .portManager: return FeatureStrings.portManager(L10n.shared.language).hubDescription
         case .diskAnalyzer: return FeatureStrings.diskAnalyzer(L10n.shared.language).hubDescription
         case .timeTracking: return FeatureStrings.timeTracking(L10n.shared.language).hubDescription
+        case .powerManagement: return FeatureStrings.powerManagement(L10n.shared.language).hubDescription
         case .homebrew: return hub.descHomebrew
         case .appUpdates: return FeatureStrings.appUpdates(L10n.shared.language).hubDescription
         case .monitorCPU: return hub.descMonitorCPU

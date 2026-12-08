@@ -5,7 +5,7 @@ import Foundation
 import SQLite3
 
 /// A failed SQLite call: the result code and SQLite's message.
-struct TimeTrackingSQLiteError: Error, CustomStringConvertible, Equatable {
+struct SQLiteError: Error, CustomStringConvertible, Equatable {
     let code: Int32
     let message: String
 
@@ -13,21 +13,21 @@ struct TimeTrackingSQLiteError: Error, CustomStringConvertible, Equatable {
 }
 
 /// A value bound to a statement parameter.
-enum TimeTrackingSQLiteValue: Equatable {
+enum SQLiteValue: Equatable {
     case int(Int)
     case text(String)
     case null
 
-    static func optional(_ value: Int?) -> TimeTrackingSQLiteValue {
+    static func optional(_ value: Int?) -> SQLiteValue {
         value.map { .int($0) } ?? .null
     }
 }
 
-/// A small, safe layer over the SQLite C API for Time Tracking: one
-/// connection, prepared statements that bind by position and finalize
-/// themselves, transactions that roll back on error. Not thread-safe; the
-/// owner uses it from one thread at a time.
-final class TimeTrackingSQLite {
+/// A small, safe layer over the SQLite C API, shared by the features that
+/// keep their own database: one connection, prepared statements that bind
+/// by position and finalize themselves, transactions that roll back on
+/// error. Not thread-safe; the owner uses it from one thread at a time.
+final class SQLiteDatabase {
     private let handle: OpaquePointer
 
     /// Opens the database at `url`: read-only, read-write, or read-write and
@@ -46,7 +46,7 @@ final class TimeTrackingSQLite {
         guard rc == SQLITE_OK, let db else {
             let message = db.map { String(cString: sqlite3_errmsg($0)) } ?? String(cString: sqlite3_errstr(rc))
             if let db { sqlite3_close_v2(db) }
-            throw TimeTrackingSQLiteError(code: rc, message: message)
+            throw SQLiteError(code: rc, message: message)
         }
         handle = db
         sqlite3_extended_result_codes(db, 1)
@@ -56,8 +56,8 @@ final class TimeTrackingSQLite {
         sqlite3_close_v2(handle)
     }
 
-    private func error(_ rc: Int32) -> TimeTrackingSQLiteError {
-        TimeTrackingSQLiteError(code: rc, message: String(cString: sqlite3_errmsg(handle)))
+    private func error(_ rc: Int32) -> SQLiteError {
+        SQLiteError(code: rc, message: String(cString: sqlite3_errmsg(handle)))
     }
 
     private func check(_ rc: Int32) throws {
@@ -76,7 +76,7 @@ final class TimeTrackingSQLite {
         guard rc == SQLITE_OK else {
             let text = message.map { String(cString: $0) } ?? String(cString: sqlite3_errmsg(handle))
             sqlite3_free(message)
-            throw TimeTrackingSQLiteError(code: rc, message: text)
+            throw SQLiteError(code: rc, message: text)
         }
     }
 
@@ -88,14 +88,14 @@ final class TimeTrackingSQLite {
     }
 
     /// Runs one statement with `values` bound to its parameters `?1`, `?2` …
-    func run(_ sql: String, _ values: [TimeTrackingSQLiteValue] = []) throws {
+    func run(_ sql: String, _ values: [SQLiteValue] = []) throws {
         let statement = try prepare(sql)
         try statement.bind(values)
         while try statement.step() {}
     }
 
     /// The rows of a query, each read by `row`.
-    func query<T>(_ sql: String, _ values: [TimeTrackingSQLiteValue] = [],
+    func query<T>(_ sql: String, _ values: [SQLiteValue] = [],
                   row: (Statement) throws -> T) throws -> [T] {
         let statement = try prepare(sql)
         try statement.bind(values)
@@ -107,12 +107,12 @@ final class TimeTrackingSQLite {
     }
 
     /// The first column of the first row as an integer (`nil`: no row or NULL).
-    func integer(_ sql: String, _ values: [TimeTrackingSQLiteValue] = []) throws -> Int? {
+    func integer(_ sql: String, _ values: [SQLiteValue] = []) throws -> Int? {
         try query(sql, values) { $0.optionalInt(0) }.first ?? nil
     }
 
     /// The first column of the first row as text (`nil`: no row or NULL).
-    func text(_ sql: String, _ values: [TimeTrackingSQLiteValue] = []) throws -> String? {
+    func text(_ sql: String, _ values: [SQLiteValue] = []) throws -> String? {
         try query(sql, values) { $0.optionalText(0) }.first ?? nil
     }
 
@@ -133,7 +133,7 @@ final class TimeTrackingSQLite {
     /// Replaces the whole content of this database with `source` through the
     /// online backup API (the copy is consistent even while another process
     /// writes to `source`).
-    func restore(from source: TimeTrackingSQLite) throws {
+    func restore(from source: SQLiteDatabase) throws {
         guard let backup = sqlite3_backup_init(handle, "main", source.handle, "main") else {
             throw error(sqlite3_errcode(handle))
         }
@@ -147,9 +147,9 @@ final class TimeTrackingSQLite {
     final class Statement {
         private let handle: OpaquePointer
         /// Keeps the connection open while the statement lives.
-        private let connection: TimeTrackingSQLite
+        private let connection: SQLiteDatabase
 
-        fileprivate init(_ handle: OpaquePointer, connection: TimeTrackingSQLite) {
+        fileprivate init(_ handle: OpaquePointer, connection: SQLiteDatabase) {
             self.handle = handle
             self.connection = connection
         }
@@ -161,7 +161,7 @@ final class TimeTrackingSQLite {
         /// SQLite copies bound text right away.
         private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
-        func bind(_ values: [TimeTrackingSQLiteValue]) throws {
+        func bind(_ values: [SQLiteValue]) throws {
             try connection.check(sqlite3_reset(handle))
             try connection.check(sqlite3_clear_bindings(handle))
             for (i, value) in values.enumerated() {
