@@ -2,7 +2,7 @@
 
 As of 08 Dec 2026 · Target: the next feature release after Barforge 1.1.0 (Swift 6.2, macOS 26)
 
-> **Status (08 Dec 2026):** M0 to M5 are done on the branch `claude/power-management-feature-999c16`.
+> **Status (08 Dec 2026):** M0 to M6 are done on the branch `claude/power-management-feature-999c16`.
 > - M0: the shared SQLite wrapper, the catalog entry, the Settings page with the recording switch, strings in all
 >   15 languages and the `power-management` test suite.
 > - M1: the live blocker list in the menu panel with a summary line, "Show all" for short tasks and normal behavior,
@@ -73,10 +73,21 @@ As of 08 Dec 2026 · Target: the next feature release after Barforge 1.1.0 (Swif
 >     `Sleep` lines at the edges of the interval, which already say what woke the Mac.
 >   - Swift Charts puts the names of categorical lanes at the edge of the lane, not its middle; the window keeps the
 >     axis room and draws the names itself at the middle (`PowerHistoryLaneLabels`).
+> - M6: the panel and the window speak all 15 languages, one file per language
+>   (`PowerManagementStrings+<Language>.swift`, as Time Tracking does); the `power-management` suite checks every
+>   language for its own texts, the placeholders of English, typographic apostrophes, the ellipsis character, no em
+>   dash and each language's quotation marks. Rendered offscreen in Russian and Japanese. README ("Know what your Mac
+>   is doing"), `CHANGELOG-BARFORGE.md` (`[Unreleased]`), `docs/PRIVACY.md` and `docs/TROUBLESHOOTING.md` describe the
+>   feature. Decisions and open points:
+>   - `isBeta` stays for this release: the feature has not been used by hand in the running app yet, and the log
+>     format can change with a macOS update. The beta note in Settings now says exactly that, in all languages.
+>   - The "Keep Awake" badge in the blocker list uses the Keep Awake feature's own name in each language (German
+>     "Wachhalten").
+>   - README images are still to be made by hand.
 > - Not yet checked by hand in the running app: the Feature Hub, the Settings page, the panel section with the strip,
 >   the window with hover and clicks, a recorded day and the import (the reads, the import, the strip and the window
 >   were checked in probes and offscreen renders).
-> - Next: M6 (languages, docs, release).
+> - Next: a hand check in the running app, README images, then dropping `isBeta` when it holds up.
 
 ## 1. Goal and scope
 

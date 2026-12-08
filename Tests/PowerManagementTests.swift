@@ -50,6 +50,55 @@ enum PowerManagementTests {
                          && text.betaNote != english.betaNote,
                          "\(language.rawValue) translates Power Management")
         }
+        translations(suite)
+    }
+
+    /// The panel and the window in every language: translated, with the same
+    /// placeholders as English, and in each language's typography.
+    private static func translations(_ suite: TestSuite) {
+        func texts(_ value: Any) -> [(String, String)] {
+            Mirror(reflecting: value).children.compactMap { child in
+                (child.value as? String).map { (child.label ?? "", $0) }
+            }
+        }
+        let englishPanel = Dictionary(uniqueKeysWithValues: texts(PowerManagementPanelStrings.enUS))
+        let englishHistory = Dictionary(uniqueKeysWithValues: texts(PowerHistoryStrings.enUS))
+        for language in AppLanguage.allCases where language != .enUS {
+            let panel = FeatureStrings.powerManagementPanel(language)
+            let history = FeatureStrings.powerHistory(language)
+            let name = language.rawValue
+            suite.expect(panel.canSleep != PowerManagementPanelStrings.enUS.canSleep
+                         && panel.stripTitle != PowerManagementPanelStrings.enUS.stripTitle
+                         && panel.quitWaiting != PowerManagementPanelStrings.enUS.quitWaiting
+                         && panel.stateSleep != PowerManagementPanelStrings.enUS.stateSleep
+                         && history.windowTitle != PowerHistoryStrings.enUS.windowTitle
+                         && history.whyAwake != PowerHistoryStrings.enUS.whyAwake
+                         && history.inspectorEmpty != PowerHistoryStrings.enUS.inspectorEmpty
+                         && history.clearMessage != PowerHistoryStrings.enUS.clearMessage,
+                         "\(name) translates the Power Management panel and window")
+            let all = texts(panel).map { ("panel.\($0.0)", $0.1, englishPanel[$0.0] ?? "") }
+                + texts(history).map { ("history.\($0.0)", $0.1, englishHistory[$0.0] ?? "") }
+            for (field, text, english) in all {
+                let conversions = TestFormat.parse(text)?.conversions
+                suite.expect(!text.isEmpty && conversions != nil
+                             && conversions == TestFormat.parse(english)?.conversions,
+                             "\(name) \(field) keeps the placeholders of English")
+            }
+            let values = all.map(\.1)
+            suite.expect(!values.contains { $0.contains("'") || $0.contains("...") || $0.contains("\u{2014}") },
+                         "\(name): typographic apostrophes, the ellipsis character and no em dash")
+            suite.expect([panel.quitting, history.showHistory, history.clearHistory].allSatisfy { $0.hasSuffix("…") },
+                         "\(name): labels that wait or open a window end with an ellipsis")
+            let angled = values.contains { $0.contains("«") || $0.contains("»") }
+            suite.expect(!angled || [.fr, .ru, .uk].contains(language),
+                         "\(name): only French, Russian and Ukrainian quote with angled marks")
+            suite.expect(!values.contains { $0.contains("„") } || [.de, .sk].contains(language),
+                         "\(name): only German and Slovak open a quote with the low mark")
+            let windowTexts = texts(history).map(\.1)
+            let states = PMState.allCases.map { panel.name(of: $0) }
+            suite.expect(Set(windowTexts).count == windowTexts.count && Set(states).count == states.count,
+                         "\(name): the window texts and the state names are distinct")
+        }
     }
 
     private static func preferences(_ suite: TestSuite) {
@@ -245,8 +294,9 @@ enum PowerManagementTests {
         let german = PowerManagementPanelStrings.de
         suite.expect(german.canSleep != PowerManagementPanelStrings.enUS.canSleep
                      && FeatureStrings.powerManagementPanel(.de).quit == german.quit
-                     && FeatureStrings.powerManagementPanel(.fr).quit == PowerManagementPanelStrings.enUS.quit,
-                     "the panel speaks German, other languages fall back to English until M6")
+                     && FeatureStrings.powerManagementPanel(.fr).quit == PowerManagementPanelStrings.fr.quit
+                     && PowerManagementPanelStrings.fr.quit != PowerManagementPanelStrings.enUS.quit,
+                     "every language has its own panel texts")
     }
 }
 

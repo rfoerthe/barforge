@@ -453,6 +453,19 @@ if (( TEST )); then
         Sources/Vorssaint/Core/DiskAnalyzerStrings.swift
         Sources/Vorssaint/Core/TimeTrackingStrings.swift
         Sources/Vorssaint/Core/PowerManagementStrings.swift
+        Sources/Vorssaint/Core/PowerManagementStrings+ChineseSimplified.swift
+        Sources/Vorssaint/Core/PowerManagementStrings+ChineseTraditionalHK.swift
+        Sources/Vorssaint/Core/PowerManagementStrings+ChineseTraditionalTW.swift
+        Sources/Vorssaint/Core/PowerManagementStrings+French.swift
+        Sources/Vorssaint/Core/PowerManagementStrings+Italian.swift
+        Sources/Vorssaint/Core/PowerManagementStrings+Japanese.swift
+        Sources/Vorssaint/Core/PowerManagementStrings+Korean.swift
+        Sources/Vorssaint/Core/PowerManagementStrings+PortugueseBR.swift
+        Sources/Vorssaint/Core/PowerManagementStrings+Russian.swift
+        Sources/Vorssaint/Core/PowerManagementStrings+Slovak.swift
+        Sources/Vorssaint/Core/PowerManagementStrings+Spanish.swift
+        Sources/Vorssaint/Core/PowerManagementStrings+Turkish.swift
+        Sources/Vorssaint/Core/PowerManagementStrings+Ukrainian.swift
         Sources/Vorssaint/Core/PowerManagement/PMAssertion.swift
         Sources/Vorssaint/Core/PowerManagement/PMPmsetSettings.swift
         Sources/Vorssaint/Core/PowerManagement/PMBlockerClassifier.swift

@@ -10,7 +10,7 @@ struct PowerManagementFeatureStrings {
     let hubDescription: String
     let recordToggle: String
     let recordCaption: String
-    /// Shown while only the groundwork is in place.
+    /// Shown while the feature is in beta: why it still is.
     let betaNote: String
 }
 
@@ -42,7 +42,7 @@ extension PowerManagementFeatureStrings {
         hubDescription: "See when your Mac was awake, asleep or in Power Nap, and which apps and devices keep it from sleeping",
         recordToggle: "Record power history",
         recordCaption: "Barforge notes sleep, wake, display and lock changes on this Mac and keeps them for 30 days. Nothing leaves your Mac.",
-        betaNote: "This beta lays the groundwork. Recording, the menu panel section and the Power History window follow in the next builds."
+        betaNote: "Power Management is in beta. The history also reads the system’s power log, whose format can change with a macOS update."
     )
 
     static let de = PowerManagementFeatureStrings(
@@ -50,7 +50,7 @@ extension PowerManagementFeatureStrings {
         hubDescription: "Zeigt, wann der Mac wach war, schlief oder im Power Nap war, und welche Apps und Geräte den Ruhezustand verhindern",
         recordToggle: "Energieverlauf aufzeichnen",
         recordCaption: "Barforge notiert Ruhezustand, Aufwachen, Display und Sperre auf diesem Mac und behält sie 30 Tage. Nichts verlässt den Mac.",
-        betaNote: "Diese Beta legt die Grundlage. Aufzeichnung, Bereich im Menüpanel und Fenster mit dem Energieverlauf folgen in den nächsten Versionen."
+        betaNote: "Die Energieverwaltung ist eine Beta. Der Verlauf liest auch das Energieprotokoll des Systems, dessen Format sich mit einem macOS-Update ändern kann."
     )
 
     static let ptBR = PowerManagementFeatureStrings(
@@ -58,7 +58,7 @@ extension PowerManagementFeatureStrings {
         hubDescription: "Veja quando o Mac esteve ativo, em repouso ou em Power Nap, e quais apps e dispositivos impedem o repouso",
         recordToggle: "Registrar o histórico de energia",
         recordCaption: "O Barforge anota repouso, despertar, tela e bloqueio neste Mac e os guarda por 30 dias. Nada sai do seu Mac.",
-        betaNote: "Esta versão beta prepara a base. O registro, a seção no painel e a janela do histórico de energia chegam nas próximas versões."
+        betaNote: "O Gerenciamento de energia está em beta. O histórico também lê o registro de energia do sistema, cujo formato pode mudar com uma atualização do macOS."
     )
 
     static let tr = PowerManagementFeatureStrings(
@@ -66,7 +66,7 @@ extension PowerManagementFeatureStrings {
         hubDescription: "Mac’inizin ne zaman uyanık, uykuda veya Power Nap’te olduğunu ve hangi uygulama ve aygıtların uykuyu engellediğini görün",
         recordToggle: "Güç geçmişini kaydet",
         recordCaption: "Barforge bu Mac’teki uyku, uyanma, ekran ve kilit değişikliklerini kaydeder ve 30 gün saklar. Hiçbir veri Mac’inizden çıkmaz.",
-        betaNote: "Bu beta temeli hazırlar. Kayıt, menü paneli bölümü ve güç geçmişi penceresi sonraki sürümlerde gelecek."
+        betaNote: "Güç Yönetimi beta aşamasındadır. Geçmiş, biçimi bir macOS güncellemesiyle değişebilen sistem güç günlüğünü de okur."
     )
 
     static let ru = PowerManagementFeatureStrings(
@@ -74,7 +74,7 @@ extension PowerManagementFeatureStrings {
         hubDescription: "Показывает, когда Mac работал, спал или был в режиме Power Nap, и какие приложения и устройства мешают сну",
         recordToggle: "Записывать историю питания",
         recordCaption: "Barforge отмечает сон, пробуждение, состояние дисплея и блокировку на этом Mac и хранит их 30 дней. Ничего не покидает ваш Mac.",
-        betaNote: "Эта бета закладывает основу. Запись, раздел в панели меню и окно истории питания появятся в следующих сборках."
+        betaNote: "Управление питанием находится в бета-версии. История также читает системный журнал питания, формат которого может измениться с обновлением macOS."
     )
 
     static let es = PowerManagementFeatureStrings(
@@ -82,7 +82,7 @@ extension PowerManagementFeatureStrings {
         hubDescription: "Consulta cuándo estuvo el Mac activo, en reposo o en Power Nap, y qué apps y dispositivos impiden el reposo",
         recordToggle: "Registrar el historial de energía",
         recordCaption: "Barforge anota el reposo, la reactivación, la pantalla y el bloqueo en este Mac y los guarda 30 días. Nada sale de tu Mac.",
-        betaNote: "Esta beta sienta las bases. El registro, la sección del panel y la ventana del historial de energía llegarán en las próximas versiones."
+        betaNote: "La gestión de energía está en beta. El historial también lee el registro de energía del sistema, cuyo formato puede cambiar con una actualización de macOS."
     )
 
     static let sk = PowerManagementFeatureStrings(
@@ -90,7 +90,7 @@ extension PowerManagementFeatureStrings {
         hubDescription: "Ukáže, kedy bol Mac zapnutý, v režime spánku alebo v Power Nap a ktoré aplikácie a zariadenia bránia spánku",
         recordToggle: "Zaznamenávať históriu napájania",
         recordCaption: "Barforge zaznamenáva spánok, prebudenie, displej a uzamknutie na tomto Macu a uchováva ich 30 dní. Nič neopustí váš Mac.",
-        betaNote: "Táto beta pripravuje základ. Záznam, sekcia v paneli ponuky a okno histórie napájania prídu v ďalších verziách."
+        betaNote: "Správa napájania je v beta verzii. História číta aj systémový záznam napájania, ktorého formát sa môže zmeniť s aktualizáciou macOS."
     )
 
     static let fr = PowerManagementFeatureStrings(
@@ -98,7 +98,7 @@ extension PowerManagementFeatureStrings {
         hubDescription: "Voyez quand votre Mac était actif, en veille ou en Power Nap, et quelles apps et quels appareils empêchent la veille",
         recordToggle: "Enregistrer l’historique d’alimentation",
         recordCaption: "Barforge note la veille, le réveil, l’écran et le verrouillage sur ce Mac et les conserve 30 jours. Rien ne quitte votre Mac.",
-        betaNote: "Cette bêta pose les bases. L’enregistrement, la section du panneau et la fenêtre d’historique arrivent dans les prochaines versions."
+        betaNote: "La gestion de l’énergie est en bêta. L’historique lit aussi le journal d’énergie du système, dont le format peut changer avec une mise à jour de macOS."
     )
 
     static let it = PowerManagementFeatureStrings(
@@ -106,7 +106,7 @@ extension PowerManagementFeatureStrings {
         hubDescription: "Scopri quando il Mac era attivo, in stop o in Power Nap e quali app e dispositivi ne impediscono lo stop",
         recordToggle: "Registra la cronologia energetica",
         recordCaption: "Barforge annota stop, riattivazione, schermo e blocco su questo Mac e li conserva per 30 giorni. Nulla lascia il Mac.",
-        betaNote: "Questa beta prepara le basi. Registrazione, sezione nel pannello e finestra della cronologia arriveranno nelle prossime versioni."
+        betaNote: "La gestione energetica è in beta. La cronologia legge anche il registro energetico del sistema, il cui formato può cambiare con un aggiornamento di macOS."
     )
 
     static let ja = PowerManagementFeatureStrings(
@@ -114,7 +114,7 @@ extension PowerManagementFeatureStrings {
         hubDescription: "Mac がいつ稼働・スリープ・Power Nap 中だったか、どのアプリやデバイスがスリープを妨げているかを表示します",
         recordToggle: "電源履歴を記録",
         recordCaption: "Barforge はこの Mac のスリープ、スリープ解除、ディスプレイ、ロックの変化を記録し、30 日間保存します。データが Mac の外に出ることはありません。",
-        betaNote: "このベータは基盤を整えるものです。記録、メニューパネルのセクション、電源履歴ウインドウは今後のビルドで追加されます。"
+        betaNote: "電源管理はベータ版です。履歴はシステムの電源ログも読み取ります。このログの形式は macOS のアップデートで変わることがあります。"
     )
 
     static let ko = PowerManagementFeatureStrings(
@@ -122,7 +122,7 @@ extension PowerManagementFeatureStrings {
         hubDescription: "Mac이 언제 깨어 있었는지, 잠자기 또는 Power Nap 상태였는지, 어떤 앱과 기기가 잠자기를 막는지 확인합니다",
         recordToggle: "전원 기록 저장",
         recordCaption: "Barforge는 이 Mac의 잠자기, 깨우기, 디스플레이 및 잠금 변화를 기록하고 30일 동안 보관합니다. 데이터는 Mac 밖으로 나가지 않습니다.",
-        betaNote: "이 베타는 기반을 마련합니다. 기록, 메뉴 패널 섹션, 전원 기록 윈도우는 다음 빌드에서 추가됩니다."
+        betaNote: "전원 관리는 베타 버전입니다. 기록은 시스템 전원 로그도 읽으며, 이 로그의 형식은 macOS 업데이트로 바뀔 수 있습니다."
     )
 
     static let uk = PowerManagementFeatureStrings(
@@ -130,7 +130,7 @@ extension PowerManagementFeatureStrings {
         hubDescription: "Показує, коли Mac працював, спав або був у Power Nap, і які програми та пристрої заважають сну",
         recordToggle: "Записувати історію живлення",
         recordCaption: "Barforge фіксує сон, пробудження, стан дисплея та блокування на цьому Mac і зберігає їх 30 днів. Ніщо не залишає ваш Mac.",
-        betaNote: "Ця бета закладає основу. Запис, розділ у панелі меню та вікно історії живлення з’являться в наступних збірках."
+        betaNote: "Керування живленням перебуває в бета-версії. Історія також читає системний журнал живлення, формат якого може змінитися з оновленням macOS."
     )
 
     static let zhHans = PowerManagementFeatureStrings(
@@ -138,7 +138,7 @@ extension PowerManagementFeatureStrings {
         hubDescription: "查看 Mac 何时处于唤醒、睡眠或 Power Nap 状态，以及哪些 App 和设备阻止其睡眠",
         recordToggle: "记录电源历史",
         recordCaption: "Barforge 会记录这台 Mac 的睡眠、唤醒、显示器和锁定变化，并保留 30 天。数据不会离开你的 Mac。",
-        betaNote: "此测试版只打好基础。记录、菜单面板部分和电源历史窗口将在后续版本中推出。"
+        betaNote: "电源管理目前为测试版。历史记录也会读取系统电源日志，其格式可能随 macOS 更新而改变。"
     )
 
     static let zhTW = PowerManagementFeatureStrings(
@@ -146,7 +146,7 @@ extension PowerManagementFeatureStrings {
         hubDescription: "查看 Mac 何時處於喚醒、睡眠或 Power Nap 狀態，以及哪些 App 和裝置阻止它睡眠",
         recordToggle: "記錄電源歷史",
         recordCaption: "Barforge 會記錄這台 Mac 的睡眠、喚醒、顯示器和鎖定變化，並保留 30 天。資料不會離開你的 Mac。",
-        betaNote: "此測試版只打好基礎。記錄、選單面板區塊和電源歷史視窗將在後續版本推出。"
+        betaNote: "電源管理目前為測試版。歷史記錄也會讀取系統電源日誌，其格式可能隨 macOS 更新而改變。"
     )
 
     static let zhHK = PowerManagementFeatureStrings(
@@ -154,13 +154,13 @@ extension PowerManagementFeatureStrings {
         hubDescription: "查看 Mac 幾時處於喚醒、睡眠或 Power Nap 狀態，以及哪些 App 和裝置阻止它進入睡眠",
         recordToggle: "記錄電源歷史",
         recordCaption: "Barforge 會記錄這部 Mac 的睡眠、喚醒、顯示器和鎖定變化，並保留 30 日。資料不會離開你的 Mac。",
-        betaNote: "此測試版只打好基礎。記錄、選單面板部分和電源歷史視窗將在之後的版本推出。"
+        betaNote: "電源管理目前為測試版。歷史記錄亦會讀取系統電源日誌，其格式可能隨 macOS 更新而改變。"
     )
 }
 
-/// Texts of the panel section: the summary and the blocker list. English and
-/// German for now; the other languages use English until the feature leaves
-/// the beta (docs/POWER-MANAGEMENT-PLAN.md, M6).
+/// Texts of the panel section: the summary, the blocker list and the 24-hour
+/// strip. English and German here, the other languages in
+/// `PowerManagementStrings+<Language>.swift`.
 struct PowerManagementPanelStrings {
     /// One line in the panel layout editor.
     let panelDescription: String
@@ -223,8 +223,21 @@ struct PowerManagementPanelStrings {
 extension FeatureStrings {
     static func powerManagementPanel(_ language: AppLanguage) -> PowerManagementPanelStrings {
         switch language {
+        case .enUS: return .enUS
+        case .ptBR: return .ptBR
+        case .tr: return .tr
+        case .ru: return .ru
+        case .es: return .es
+        case .sk: return .sk
         case .de: return .de
-        default: return .enUS
+        case .fr: return .fr
+        case .it: return .it
+        case .ja: return .ja
+        case .ko: return .ko
+        case .uk: return .uk
+        case .zhHans: return .zhHans
+        case .zhTW: return .zhTW
+        case .zhHK: return .zhHK
         }
     }
 }
@@ -298,7 +311,7 @@ extension PowerManagementPanelStrings {
         quitWaiting: "Die App ist noch nicht beendet. Vielleicht fragt sie, ob gesichert werden soll.",
         showAllFormat: "Alle zeigen (%d weitere)",
         showLess: "Weniger zeigen",
-        keepAwakeBadge: "Keep Awake",
+        keepAwakeBadge: "Wachhalten",
         settingSleepDisabled: "Der Ruhezustand ist für diesen Mac ausgeschaltet",
         settingNeverSleeps: "Der Mac ist so eingestellt, dass er nie von selbst schläft",
         settingRemoteSessionsFormat: "Entfernte Terminal-Sitzungen können ihn wach halten (%d)",
@@ -333,8 +346,8 @@ extension PowerManagementPanelStrings {
     )
 }
 
-/// The Power History window and the history settings, English and German;
-/// the other languages use English until M6.
+/// The Power History window and the history settings. English and German
+/// here, the other languages in `PowerManagementStrings+<Language>.swift`.
 struct PowerHistoryStrings: Equatable {
     let windowTitle: String
     let day: String
@@ -381,8 +394,21 @@ struct PowerHistoryStrings: Equatable {
 extension FeatureStrings {
     static func powerHistory(_ language: AppLanguage) -> PowerHistoryStrings {
         switch language {
+        case .enUS: return .enUS
+        case .ptBR: return .ptBR
+        case .tr: return .tr
+        case .ru: return .ru
+        case .es: return .es
+        case .sk: return .sk
         case .de: return .de
-        default: return .enUS
+        case .fr: return .fr
+        case .it: return .it
+        case .ja: return .ja
+        case .ko: return .ko
+        case .uk: return .uk
+        case .zhHans: return .zhHans
+        case .zhTW: return .zhTW
+        case .zhHK: return .zhHK
         }
     }
 }
