@@ -257,7 +257,7 @@ struct PowerTimelineStrip: View {
         var parts = [name(of: segment.state),
                      "\(segment.start.formatted(time))–\(segment.end.formatted(time))",
                      PMFormat.duration(segment.duration, panel)]
-        if let hoverX {
+        if segment.state.isAwake, let hoverX {
             let moment = PMStrip.date(atX: hoverX, in: range, width: stripWidth)
             if blocked.contains(where: { $0.contains(moment) }) { parts.append(panel.stripBlocked) }
         }

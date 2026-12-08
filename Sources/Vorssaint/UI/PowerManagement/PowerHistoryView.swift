@@ -288,7 +288,9 @@ struct PowerHistoryDayChart: View {
             return strings.inspectorEmpty
         }
         var parts = [panel.name(of: interval.value), describeTimes(interval.start, interval.end)]
-        if model.blocked(in: range).contains(where: { $0.contains(hover) }) { parts.append(panel.stripBlocked) }
+        if interval.value.isAwake, model.blocked(in: range).contains(where: { $0.contains(hover) }) {
+            parts.append(panel.stripBlocked)
+        }
         return parts.joined(separator: " · ")
     }
 
@@ -552,11 +554,11 @@ struct PowerHistoryInspector: View {
             }
         }
         .accessibilityElement(children: .combine)
-        if [.active, .locked, .displayOff].contains(interval.value) {
+        if interval.value.isAwake {
             section(strings.whyAwake, inspection.blockers, empty: strings.nothingBlocked,
                     interval: interval, warnsLongRunning: true)
         }
-        if !inspection.display.isEmpty {
+        if interval.value.isAwake, !inspection.display.isEmpty {
             section(strings.keptDisplay, inspection.display, empty: nil, interval: interval, warnsLongRunning: false)
         }
     }
