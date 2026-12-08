@@ -148,6 +148,24 @@ extension PowerManagementTests {
                      && !PMHistory.Held(span: days, overlap: 1, total: PMHistory.longRunning - 1).isLongRunning,
                      "a day held is long-running")
 
+        for state in [PMState.sleep, .darkWake, .off, .unknown] {
+            let asleep = PMHistory.inspect(PMInterval(start: start, end: end, value: state), events: events,
+                                           spans: spans, now: now)
+            suite.expect(asleep.blockers.isEmpty && asleep.display.isEmpty && asleep.began == "EC.LidOpen",
+                         "a stretch the Mac was not awake for names no blockers and no held display (\(state))")
+        }
+
+        let day = DateInterval(start: berlinDate(12, 8, 0), end: berlinDate(12, 9, 0))
+        suite.expect(PMHistory.hoverDate(start, in: day, loadedAt: now) == start
+                     && PMHistory.hoverDate(now, in: day, loadedAt: now) == now.addingTimeInterval(-1)
+                     && PMHistory.hoverDate(day.end, in: day, loadedAt: day.end.addingTimeInterval(60))
+                         == day.end.addingTimeInterval(-1)
+                     && PMHistory.hoverDate(now.addingTimeInterval(1), in: day, loadedAt: now) == nil
+                     && PMHistory.hoverDate(day.start.addingTimeInterval(-1), in: day, loadedAt: now) == nil,
+                     "the pointer at the end of the data or the day refers to the last state, after it to none")
+        suite.expect(PMHistory.interval(at: PMHistory.hoverDate(end, in: day, loadedAt: end)!, in: [interval]) == interval,
+                     "the last state is found at the right edge")
+
         let quiet = PMHistory.inspect(PMInterval(start: berlinDate(12, 8, 1), end: berlinDate(12, 8, 2), value: .sleep),
                                       events: events, spans: spans, now: now)
         suite.expect(quiet.began == nil && quiet.ended == nil && quiet.blockers.isEmpty && quiet.display.isEmpty,

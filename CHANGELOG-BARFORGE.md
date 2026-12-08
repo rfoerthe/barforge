@@ -14,6 +14,11 @@ release's entries from this file first, then the notes of the Vorssaint releases
 it brings: those after the previous release's base up to its own, read from
 CHANGELOG.md.
 
+## [Unreleased]
+
+### Fixed
+- Sleep & Wake no longer shows sleep as blocked over stretches when the Mac slept anyway, in the Blocked lane and in the text under the pointer. Where no data was recorded, a blocker is still shown, as the only hint at what the Mac did. The Sleep History window lists apps that kept the display on only for stretches when the Mac was awake.
+
 ## [1.1.0-beta.3] - 2026-12-08
 
 Based on Vorssaint 3.4.6.

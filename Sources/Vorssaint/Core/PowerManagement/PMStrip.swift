@@ -71,19 +71,34 @@ enum PMStrip {
     }
 
     /// The stretches in which something kept the Mac from sleeping: the
-    /// union of the spans that prevent sleep, clipped to the range. Spans
-    /// still held run until `now`.
-    static func blocked(_ spans: [PMAssertionSpan], range: DateInterval, now: Date) -> [DateInterval] {
-        let parts = spans
+    /// union of the spans that prevent sleep, clipped to the range and to the
+    /// states that can be blocked, so the lane stays empty while the Mac
+    /// slept anyway. Spans still held run until `now`.
+    static func blocked(_ spans: [PMAssertionSpan], states: [PMInterval<PMState>], range: DateInterval,
+                        now: Date) -> [DateInterval] {
+        let held = spans
             .filter { PMBlockerClassifier.impact(ofType: $0.type) == .preventsSleep }
             .compactMap { span -> DateInterval? in
                 let start = max(span.start, range.start)
                 let end = min(span.end ?? now, range.end)
                 return start < end ? DateInterval(start: start, end: end) : nil
             }
-            .sorted { $0.start < $1.start }
+        let blockable = states.filter(\.value.canBeBlocked)
+            .map { DateInterval(start: $0.start, end: $0.end) }
+        let parts = union(held).flatMap { stretch in
+            blockable.compactMap { state -> DateInterval? in
+                let start = max(stretch.start, state.start)
+                let end = min(stretch.end, state.end)
+                return start < end ? DateInterval(start: start, end: end) : nil
+            }
+        }
+        return union(parts)
+    }
+
+    /// Overlapping and touching stretches merged, in order.
+    private static func union(_ stretches: [DateInterval]) -> [DateInterval] {
         var union: [DateInterval] = []
-        for part in parts {
+        for part in stretches.sorted(by: { $0.start < $1.start }) {
             if let last = union.last, part.start <= last.end {
                 union[union.count - 1] = DateInterval(start: last.start, end: max(last.end, part.end))
             } else {

@@ -79,6 +79,21 @@ struct PMPowerReading: Equatable {
 /// The state of the Mac at a moment, for the State lane.
 enum PMState: String, CaseIterable {
     case active, locked, displayOff, darkWake, sleep, off, unknown
+
+    /// The states in which the Mac is fully awake. Only for these does the
+    /// inspector say why it stayed awake and what kept the display on; in a
+    /// DarkWake, asleep or off a held assertion explains nothing.
+    var isAwake: Bool {
+        switch self {
+        case .active, .locked, .displayOff: return true
+        case .darkWake, .sleep, .off, .unknown: return false
+        }
+    }
+
+    /// The states in which the Blocked lane and the captions show a held
+    /// blocker: awake, and also without data, where a recorded blocker may
+    /// be the only hint at what the Mac did.
+    var canBeBlocked: Bool { isAwake || self == .unknown }
 }
 
 /// A stretch of time with one value.

@@ -68,6 +68,15 @@ enum PMHistory {
         states.first { $0.start <= date && date < $0.end }
     }
 
+    /// The time the pointer refers to inside `range`, none outside it or
+    /// after the data loaded. A state ends where the next begins, so the very
+    /// end belongs to none: the pointer there means the moment just before.
+    static func hoverDate(_ date: Date, in range: DateInterval, loadedAt: Date) -> Date? {
+        let end = min(range.end, loadedAt)
+        guard date >= range.start, date <= end else { return nil }
+        return date < end ? date : max(range.start, end.addingTimeInterval(-1))
+    }
+
     // MARK: Totals
 
     struct ReasonCount: Equatable {
@@ -85,7 +94,7 @@ enum PMHistory {
         /// Asleep, DarkWake included.
         var asleep: TimeInterval { (totals[.sleep] ?? 0) + (totals[.darkWake] ?? 0) }
         /// Awake in any form.
-        var awake: TimeInterval { (totals[.active] ?? 0) + (totals[.locked] ?? 0) + (totals[.displayOff] ?? 0) }
+        var awake: TimeInterval { totals.filter(\.key.isAwake).values.reduce(0, +) }
     }
 
     /// Time per state, DarkWakes and wakes with their most frequent reasons,
@@ -146,7 +155,8 @@ enum PMHistory {
         let display: [Held]
     }
 
-    /// What the inspector shows for `interval`. Spans still held run until `now`.
+    /// What the inspector shows for `interval`. Spans still held run until
+    /// `now`. Blockers and held displays only while the Mac was awake.
     static func inspect(_ interval: PMInterval<PMState>, events: [PMEvent], spans: [PMAssertionSpan],
                         now: Date) -> Inspection {
         func reason(at time: Date) -> String? {
@@ -158,7 +168,9 @@ enum PMHistory {
         }
         var blockers: [Held] = []
         var display: [Held] = []
-        for span in spans {
+        // Asleep, in a DarkWake, off or without data, a held assertion does
+        // not explain the stretch: the Mac was not kept awake.
+        for span in spans where interval.value.isAwake {
             let end = span.end ?? now
             let overlap = min(end, interval.end).timeIntervalSince(max(span.start, interval.start))
             guard overlap > 0 else { continue }

@@ -76,6 +76,10 @@ extension PowerManagementTests {
         suite.expect(same(states([e(10, .lock)] + [e(5, .appStart)], 0, 20),
                           [(0, 5, .unknown), (5, 10, .active), (10, 20, .locked)]),
                      "before the first start nothing is known")
+        suite.expect(PMState.allCases.filter(\.isAwake) == [.active, .locked, .displayOff],
+                     "only active, locked and display off count as awake for blockers and held displays")
+        suite.expect(PMState.allCases.filter(\.canBeBlocked) == [.active, .locked, .displayOff, .unknown],
+                     "the Blocked lane also shows blockers where nothing is known about the state")
 
         // Barforge crashed: the last heartbeat plus one interval, then unknown.
         let crash = [e(0, .appStart), e(5, .heartbeat)]

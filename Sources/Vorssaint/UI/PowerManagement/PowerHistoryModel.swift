@@ -98,7 +98,8 @@ final class PowerHistoryModel: ObservableObject {
     }
 
     func blocked(in range: DateInterval) -> [DateInterval] {
-        PMStrip.blocked(slice.spans, range: range, now: loadedAt)
+        PMStrip.blocked(slice.spans, states: PMHistory.clip(slice.lanes.states, to: range), range: range,
+                        now: loadedAt)
     }
 
     /// The totals of the day or week shown; DarkWakes count whether shown or not.

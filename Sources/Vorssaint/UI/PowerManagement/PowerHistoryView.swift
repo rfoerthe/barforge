@@ -279,8 +279,8 @@ struct PowerHistoryDayChart: View {
     private func date(at point: CGPoint, proxy: ChartProxy, geometry: GeometryProxy) -> Date? {
         guard let frame = proxy.plotFrame else { return nil }
         let x = point.x - geometry[frame].origin.x
-        guard let date: Date = proxy.value(atX: x), range.contains(date), date <= model.loadedAt else { return nil }
-        return date
+        guard let date: Date = proxy.value(atX: x) else { return nil }
+        return PMHistory.hoverDate(date, in: range, loadedAt: model.loadedAt)
     }
 
     private var caption: String {
@@ -288,7 +288,9 @@ struct PowerHistoryDayChart: View {
             return strings.inspectorEmpty
         }
         var parts = [panel.name(of: interval.value), describeTimes(interval.start, interval.end)]
-        if model.blocked(in: range).contains(where: { $0.contains(hover) }) { parts.append(panel.stripBlocked) }
+        if interval.value.canBeBlocked, model.blocked(in: range).contains(where: { $0.contains(hover) }) {
+            parts.append(panel.stripBlocked)
+        }
         return parts.joined(separator: " · ")
     }
 
@@ -426,8 +428,8 @@ struct PowerHistoryWeekChart: View {
         guard let hour: Double = proxy.value(atX: point.x - origin.x),
               let name: String = proxy.value(atY: point.y - origin.y),
               let day = model.weekDays.first(where: { label($0) == name }) else { return nil }
-        let date = day.start.addingTimeInterval(hour * 3600)
-        guard day.contains(date), date <= model.loadedAt else { return nil }
+        guard let date = PMHistory.hoverDate(day.start.addingTimeInterval(hour * 3600), in: day,
+                                             loadedAt: model.loadedAt) else { return nil }
         return (day, date)
     }
 
@@ -552,7 +554,7 @@ struct PowerHistoryInspector: View {
             }
         }
         .accessibilityElement(children: .combine)
-        if [.active, .locked, .displayOff].contains(interval.value) {
+        if interval.value.isAwake {
             section(strings.whyAwake, inspection.blockers, empty: strings.nothingBlocked,
                     interval: interval, warnsLongRunning: true)
         }
