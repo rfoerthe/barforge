@@ -59,7 +59,7 @@ extension PowerManagementPanelStrings {
 
 extension PowerHistoryStrings {
     static let ja = PowerHistoryStrings(
-        windowTitle: "電源履歴",
+        windowTitle: "スリープ履歴",
         day: "日",
         week: "週",
         today: "今日",
@@ -94,7 +94,7 @@ extension PowerHistoryStrings {
         noData: "この期間の履歴はありません。",
         showHistory: "履歴を表示…",
         clearHistory: "履歴を消去…",
-        clearTitle: "電源履歴を削除しますか？",
+        clearTitle: "スリープ履歴を削除しますか？",
         clearMessage: "Barforge が記録した内容と、システムログから読み取った内容がすべて削除されます。この操作は取り消せません。",
         clearButton: "削除",
         cancel: "キャンセル"

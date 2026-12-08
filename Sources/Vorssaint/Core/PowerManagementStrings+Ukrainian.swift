@@ -59,7 +59,7 @@ extension PowerManagementPanelStrings {
 
 extension PowerHistoryStrings {
     static let uk = PowerHistoryStrings(
-        windowTitle: "Історія живлення",
+        windowTitle: "Історія сну",
         day: "День",
         week: "Тиждень",
         today: "Сьогодні",
@@ -94,7 +94,7 @@ extension PowerHistoryStrings {
         noData: "Немає історії за цей час.",
         showHistory: "Показати історію…",
         clearHistory: "Очистити історію…",
-        clearTitle: "Видалити історію живлення?",
+        clearTitle: "Видалити історію сну?",
         clearMessage: "Буде видалено все, що Barforge записав і прочитав із системного журналу. Цю дію не можна скасувати.",
         clearButton: "Видалити",
         cancel: "Скасувати"

@@ -59,7 +59,7 @@ extension PowerManagementPanelStrings {
 
 extension PowerHistoryStrings {
     static let es = PowerHistoryStrings(
-        windowTitle: "Historial de energía",
+        windowTitle: "Historial de reposo",
         day: "Día",
         week: "Semana",
         today: "Hoy",
@@ -94,7 +94,7 @@ extension PowerHistoryStrings {
         noData: "No hay historial para este periodo.",
         showHistory: "Mostrar historial…",
         clearHistory: "Borrar historial…",
-        clearTitle: "¿Eliminar el historial de energía?",
+        clearTitle: "¿Eliminar el historial de reposo?",
         clearMessage: "Se eliminará todo lo que Barforge registró y leyó del registro del sistema. No se puede deshacer.",
         clearButton: "Eliminar",
         cancel: "Cancelar"

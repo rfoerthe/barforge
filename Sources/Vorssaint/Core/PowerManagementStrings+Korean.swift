@@ -59,7 +59,7 @@ extension PowerManagementPanelStrings {
 
 extension PowerHistoryStrings {
     static let ko = PowerHistoryStrings(
-        windowTitle: "전원 기록",
+        windowTitle: "잠자기 기록",
         day: "일",
         week: "주",
         today: "오늘",
@@ -94,7 +94,7 @@ extension PowerHistoryStrings {
         noData: "이 기간의 기록이 없습니다.",
         showHistory: "기록 보기…",
         clearHistory: "기록 지우기…",
-        clearTitle: "전원 기록을 삭제하겠습니까?",
+        clearTitle: "잠자기 기록을 삭제하겠습니까?",
         clearMessage: "Barforge가 기록하고 시스템 로그에서 읽은 모든 내용이 제거됩니다. 되돌릴 수 없습니다.",
         clearButton: "삭제",
         cancel: "취소"

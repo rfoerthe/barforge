@@ -59,7 +59,7 @@ extension PowerManagementPanelStrings {
 
 extension PowerHistoryStrings {
     static let sk = PowerHistoryStrings(
-        windowTitle: "História napájania",
+        windowTitle: "História spánku",
         day: "Deň",
         week: "Týždeň",
         today: "Dnes",
@@ -94,7 +94,7 @@ extension PowerHistoryStrings {
         noData: "Za tento čas nie je žiadna história.",
         showHistory: "Zobraziť históriu…",
         clearHistory: "Vymazať históriu…",
-        clearTitle: "Vymazať históriu napájania?",
+        clearTitle: "Vymazať históriu spánku?",
         clearMessage: "Odstráni sa všetko, čo Barforge zaznamenal a prečítal zo systémového záznamu. Túto akciu nie je možné vrátiť.",
         clearButton: "Vymazať",
         cancel: "Zrušiť"

@@ -17,8 +17,8 @@ CHANGELOG.md.
 ## [Unreleased]
 
 ### Added
-- Power Management (beta) shows what keeps your Mac from sleeping right now: apps and the reasons they give, drivers, external disks and settings such as sleep being turned off. Quit an app that holds the Mac awake from the list. Short system tasks and normal behavior stay folded away behind Show all.
-- Turn on recording in Settings → Power Management to keep 30 days of power history. The panel shows the last 24 hours, with the times sleep was blocked. Click the strip or choose Show History… to open the Power History window, with a day and a week view, totals and the most frequent wake reasons. Select a stretch to see why it began and ended and which apps kept the Mac from sleeping. Barforge also reads the system's power log, so the history reaches back a week from the first day. Everything stays on your Mac, and Clear History… deletes it.
+- Sleep & Wake (beta) shows what keeps your Mac from sleeping right now: apps and the reasons they give, drivers, external disks and settings such as sleep being turned off. Quit an app that holds the Mac awake from the list. Short system tasks and normal behavior stay folded away behind Show all.
+- Turn on recording in Settings → Sleep & Wake to keep 30 days of sleep history. The panel shows the last 24 hours, with the times sleep was blocked. Click the strip or choose Show History… to open the Sleep History window, with a day and a week view, totals and the most frequent wake reasons. Select a stretch to see why it began and ended and which apps kept the Mac from sleeping. Barforge also reads the system's power log, so the history reaches back a week from the first day. Everything stays on your Mac, and Clear History… deletes it.
 
 ## [1.1.0-beta.2] - 2026-12-07
 

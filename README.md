@@ -61,7 +61,7 @@ Reorder or hide panel sections, choose a compact layout, and export settings to 
 - **Menu bar readouts.** Put your chosen readings, usage bars, battery time or fan speed directly in the menu bar.
 - **Network.** See live traffic, session totals and your local IP address, or run a speed test.
 - **Alerts.** Get notified about sustained CPU load, high temperatures, memory pressure, low disk space or low battery.
-- **Power Management (beta).** See what keeps your Mac from sleeping right now, from apps to drivers, external disks and settings, and quit an app that holds it awake. Turn on recording to see the last 24 hours in the panel and 30 days in a Power History window: when the Mac was active, locked, had its display off, slept or woke briefly for a DarkWake, which power source it ran on, and for any stretch why it did not sleep. Barforge also reads the system's power log, so the history reaches back a week from the first day.
+- **Sleep & Wake (beta).** See what keeps your Mac from sleeping right now, from apps to drivers, external disks and settings, and quit an app that holds it awake. Turn on recording to see the last 24 hours in the panel and 30 days in a Sleep History window: when the Mac was active, locked, had its display off, slept or woke briefly for a DarkWake, which power source it ran on, and for any stretch why it did not sleep. Barforge also reads the system's power log, so the history reaches back a week from the first day.
 
 ### Windows and the Dock
 

@@ -59,7 +59,7 @@ extension PowerManagementPanelStrings {
 
 extension PowerHistoryStrings {
     static let zhHans = PowerHistoryStrings(
-        windowTitle: "电源历史",
+        windowTitle: "睡眠历史",
         day: "日",
         week: "周",
         today: "今天",
@@ -94,7 +94,7 @@ extension PowerHistoryStrings {
         noData: "此时段没有历史记录。",
         showHistory: "显示历史记录…",
         clearHistory: "清除历史记录…",
-        clearTitle: "删除电源历史？",
+        clearTitle: "删除睡眠历史？",
         clearMessage: "这将移除 Barforge 记录的以及从系统日志读取的所有内容。此操作无法撤销。",
         clearButton: "删除",
         cancel: "取消"

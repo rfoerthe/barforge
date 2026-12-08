@@ -59,7 +59,7 @@ extension PowerManagementPanelStrings {
 
 extension PowerHistoryStrings {
     static let it = PowerHistoryStrings(
-        windowTitle: "Cronologia energetica",
+        windowTitle: "Cronologia dello stop",
         day: "Giorno",
         week: "Settimana",
         today: "Oggi",
@@ -94,7 +94,7 @@ extension PowerHistoryStrings {
         noData: "Nessuna cronologia per questo periodo.",
         showHistory: "Mostra cronologia…",
         clearHistory: "Cancella cronologia…",
-        clearTitle: "Eliminare la cronologia energetica?",
+        clearTitle: "Eliminare la cronologia dello stop?",
         clearMessage: "Verrà rimosso tutto ciò che Barforge ha registrato e letto dal registro di sistema. L’operazione non può essere annullata.",
         clearButton: "Elimina",
         cancel: "Annulla"

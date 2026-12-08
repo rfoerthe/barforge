@@ -84,6 +84,11 @@ As of 08 Dec 2026 · Target: the next feature release after Barforge 1.1.0 (Swif
 >   - The "Keep Awake" badge in the blocker list uses the Keep Awake feature's own name in each language (German
 >     "Wachhalten").
 >   - README images are still to be made by hand.
+> - After M6, from the first hand check: the feature is called **Sleep & Wake** ("Ruhezustand & Aufwachen") and its
+>   window **Sleep History**, as "Power Management" promised settings it does not change and sat next to Keep Awake and
+>   the Energy settings. Only the visible names changed; `AppFeature.powerManagement`, the files, the defaults keys and
+>   the database keep their names, so nothing recorded is lost. The inspector also shows since when each assertion is
+>   held and puts those held for more than a day first, and DarkWake is explained in tooltips.
 > - Not yet checked by hand in the running app: the Feature Hub, the Settings page, the panel section with the strip,
 >   the window with hover and clicks, a recorded day and the import (the reads, the import, the strip and the window
 >   were checked in probes and offscreen renders).

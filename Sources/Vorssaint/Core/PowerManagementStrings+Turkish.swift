@@ -59,7 +59,7 @@ extension PowerManagementPanelStrings {
 
 extension PowerHistoryStrings {
     static let tr = PowerHistoryStrings(
-        windowTitle: "Güç Geçmişi",
+        windowTitle: "Uyku Geçmişi",
         day: "Gün",
         week: "Hafta",
         today: "Bugün",
@@ -94,7 +94,7 @@ extension PowerHistoryStrings {
         noData: "Bu süre için geçmiş yok.",
         showHistory: "Geçmişi göster…",
         clearHistory: "Geçmişi temizle…",
-        clearTitle: "Güç geçmişi silinsin mi?",
+        clearTitle: "Uyku geçmişi silinsin mi?",
         clearMessage: "Barforge’un kaydettiği ve sistem günlüğünden okuduğu her şey silinir. Bu işlem geri alınamaz.",
         clearButton: "Sil",
         cancel: "Vazgeç"

@@ -59,16 +59,16 @@ macOS. If copying fresh text does not restore history, quit and reopen the
 source app and Barforge. Include the source app and macOS version in a report;
 do not include private clipboard content.
 
-## The power history has gaps or no DarkWake
+## The sleep history has gaps or no DarkWake
 
-Power Management builds its history from what Barforge records while it runs
+Sleep & Wake builds its history from what Barforge records while it runs
 and from the system's power log, which it reads a little after launch, after a
 wake and once a day, but not on battery below 10 %. Time before you turned on
 recording, while Barforge was not running or while the Mac was off shows as No
 data, unless the power log still covers it; macOS keeps that log for about a
 week.
 
-If Settings → Power Management says the power log could not be read, the
+If Settings → Sleep & Wake says the power log could not be read, the
 macOS version writes it in a format Barforge does not know yet. The history
 then holds only what Barforge recorded itself: DarkWake, the reasons for
 waking and the apps that kept the Mac awake in the past are missing. Check

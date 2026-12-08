@@ -59,7 +59,7 @@ extension PowerManagementPanelStrings {
 
 extension PowerHistoryStrings {
     static let fr = PowerHistoryStrings(
-        windowTitle: "Historique d’alimentation",
+        windowTitle: "Historique de veille",
         day: "Jour",
         week: "Semaine",
         today: "Aujourd’hui",
@@ -94,7 +94,7 @@ extension PowerHistoryStrings {
         noData: "Aucun historique pour cette période.",
         showHistory: "Afficher l’historique…",
         clearHistory: "Effacer l’historique…",
-        clearTitle: "Supprimer l’historique d’alimentation\u{00A0}?",
+        clearTitle: "Supprimer l’historique de veille\u{00A0}?",
         clearMessage: "Cela supprime tout ce que Barforge a enregistré et lu dans le journal du système. Cette action est irréversible.",
         clearButton: "Supprimer",
         cancel: "Annuler"
