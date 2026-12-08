@@ -17,7 +17,7 @@ CHANGELOG.md.
 ## [Unreleased]
 
 ### Fixed
-- Sleep & Wake no longer says sleep was blocked while you point at a stretch when the Mac was asleep, and the Sleep History window lists apps that kept the display on only for stretches when the Mac was awake.
+- Sleep & Wake shows sleep as blocked only while the Mac was awake, not over stretches when it slept anyway, in the Blocked lane and in the text under the pointer. The Sleep History window lists apps that kept the display on only for stretches when the Mac was awake.
 
 ## [1.1.0-beta.3] - 2026-12-08
 

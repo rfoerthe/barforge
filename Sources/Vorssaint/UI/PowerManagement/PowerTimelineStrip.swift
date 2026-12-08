@@ -257,7 +257,7 @@ struct PowerTimelineStrip: View {
         var parts = [name(of: segment.state),
                      "\(segment.start.formatted(time))–\(segment.end.formatted(time))",
                      PMFormat.duration(segment.duration, panel)]
-        if segment.state.isAwake, let hoverX {
+        if segment.state.canBeBlocked, let hoverX {
             let moment = PMStrip.date(atX: hoverX, in: range, width: stripWidth)
             if blocked.contains(where: { $0.contains(moment) }) { parts.append(panel.stripBlocked) }
         }
@@ -282,7 +282,7 @@ struct PowerTimelineStrip: View {
             }
             self.range = range
             states = history.lanes.states
-            blocked = PMStrip.blocked(history.spans, range: range, now: now)
+            blocked = PMStrip.blocked(history.spans, states: history.lanes.states, range: range, now: now)
             loaded = true
         }
     }

@@ -61,11 +61,28 @@ extension PowerManagementTests {
                                        span("PreventUserIdleSystemSleep", 10, 6),
                                        span("NoIdleSleepAssertion", 7, 4),
                                        span("PreventUserIdleDisplaySleep", 3, 1),
-                                       span("PreventSystemSleep", 1, nil)], range: range, now: stripNow)
+                                       span("PreventSystemSleep", 1, nil)],
+                                      states: [PMInterval(start: ago(30), end: stripNow, value: .active)],
+                                      range: range, now: stripNow)
         suite.expect(blocked == [DateInterval(start: ago(24), end: ago(22)), DateInterval(start: ago(10), end: ago(4)),
                                  DateInterval(start: ago(1), end: stripNow)],
                      "overlapping sleep blockers become one stretch; display-only assertions do not count; held ones run until now")
-        suite.expect(PMStrip.blocked([], range: range, now: stripNow).isEmpty, "nothing held, nothing blocked")
+        suite.expect(PMStrip.blocked([], states: [PMInterval(start: ago(30), end: stripNow, value: .active)],
+                                     range: range, now: stripNow).isEmpty, "nothing held, nothing blocked")
+
+        // Held all day, while the Mac went through every state.
+        let states = [PMInterval(start: ago(24), end: ago(20), value: PMState.active),
+                      PMInterval(start: ago(20), end: ago(18), value: .displayOff),
+                      PMInterval(start: ago(18), end: ago(14), value: .sleep),
+                      PMInterval(start: ago(14), end: ago(13), value: .darkWake),
+                      PMInterval(start: ago(13), end: ago(10), value: .off),
+                      PMInterval(start: ago(10), end: ago(8), value: .unknown),
+                      PMInterval(start: ago(8), end: ago(6), value: .locked),
+                      PMInterval(start: ago(6), end: stripNow, value: .sleep)]
+        let allDay = PMStrip.blocked([span("PreventUserIdleSystemSleep", 30, nil)], states: states,
+                                     range: range, now: stripNow)
+        suite.expect(allDay == [DateInterval(start: ago(24), end: ago(18)), DateInterval(start: ago(10), end: ago(6))],
+                     "the lane shows a blocker only while the Mac was awake or nothing is known; touching states join")
     }
 
     private static func stripTicks(_ suite: TestSuite) {

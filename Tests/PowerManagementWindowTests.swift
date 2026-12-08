@@ -148,6 +148,13 @@ extension PowerManagementTests {
                      && !PMHistory.Held(span: days, overlap: 1, total: PMHistory.longRunning - 1).isLongRunning,
                      "a day held is long-running")
 
+        for state in [PMState.sleep, .darkWake, .off, .unknown] {
+            let asleep = PMHistory.inspect(PMInterval(start: start, end: end, value: state), events: events,
+                                           spans: spans, now: now)
+            suite.expect(asleep.blockers.isEmpty && asleep.display.isEmpty && asleep.began == "EC.LidOpen",
+                         "a stretch the Mac was not awake for names no blockers and no held display (\(state))")
+        }
+
         let quiet = PMHistory.inspect(PMInterval(start: berlinDate(12, 8, 1), end: berlinDate(12, 8, 2), value: .sleep),
                                       events: events, spans: spans, now: now)
         suite.expect(quiet.began == nil && quiet.ended == nil && quiet.blockers.isEmpty && quiet.display.isEmpty,
