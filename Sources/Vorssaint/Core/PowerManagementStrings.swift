@@ -157,3 +157,137 @@ extension PowerManagementFeatureStrings {
         betaNote: "此測試版只打好基礎。記錄、選單面板部分和電源歷史視窗將在之後的版本推出。"
     )
 }
+
+/// Texts of the panel section: the summary and the blocker list. English and
+/// German for now; the other languages use English until the feature leaves
+/// the beta (docs/POWER-MANAGEMENT-PLAN.md, M6).
+struct PowerManagementPanelStrings {
+    /// One line in the panel layout editor.
+    let panelDescription: String
+    let canSleep: String
+    /// `%d`: number of blockers that keep the Mac from sleeping.
+    let blockedFormat: String
+    let displayOnly: String
+    let canSleepCaption: String
+    let impactPreventsSleep: String
+    let impactKeepsDisplayOn: String
+    let impactTransient: String
+    let impactNormal: String
+    /// `%@`: the daemon holding the assertion for the app.
+    let viaFormat: String
+    /// `%@`: a duration.
+    let sinceFormat: String
+    let quit: String
+    let quitting: String
+    let quitWaiting: String
+    /// `%d`: number of hidden rows.
+    let showAllFormat: String
+    let showLess: String
+    let keepAwakeBadge: String
+    let settingSleepDisabled: String
+    let settingNeverSleeps: String
+    /// `%d`: number of sessions.
+    let settingRemoteSessionsFormat: String
+    let deviceCPU: String
+    let deviceIdleSleep: String
+    let deviceExternalMedia: String
+    let deviceDisplay: String
+    let deviceUSB: String
+    let deviceThunderbolt: String
+    let deviceBluetooth: String
+    let deviceNetworkKeepAlive: String
+    let deviceNetworkWake: String
+    let deviceWake: String
+    let deviceOther: String
+    let unitMinute: String
+    let unitHour: String
+    let unitDay: String
+    let lessThanMinute: String
+}
+
+extension FeatureStrings {
+    static func powerManagementPanel(_ language: AppLanguage) -> PowerManagementPanelStrings {
+        switch language {
+        case .de: return .de
+        default: return .enUS
+        }
+    }
+}
+
+extension PowerManagementPanelStrings {
+    static let enUS = PowerManagementPanelStrings(
+        panelDescription: "What keeps the Mac from sleeping right now",
+        canSleep: "This Mac can sleep",
+        blockedFormat: "Sleep blocked (%d)",
+        displayOnly: "Only the display is kept on",
+        canSleepCaption: "Nothing keeps it awake once it is idle.",
+        impactPreventsSleep: "Prevents sleep",
+        impactKeepsDisplayOn: "Keeps the display on",
+        impactTransient: "Short system task",
+        impactNormal: "Normal behavior",
+        viaFormat: "via %@",
+        sinceFormat: "for %@",
+        quit: "Quit",
+        quitting: "Quitting…",
+        quitWaiting: "The app has not quit yet. It may be asking whether to save.",
+        showAllFormat: "Show all (%d more)",
+        showLess: "Show less",
+        keepAwakeBadge: "Keep Awake",
+        settingSleepDisabled: "Sleep is turned off for this Mac",
+        settingNeverSleeps: "The Mac is set never to sleep on its own",
+        settingRemoteSessionsFormat: "Remote terminal sessions can keep it awake (%d)",
+        deviceCPU: "Driver keeps the processor running",
+        deviceIdleSleep: "Driver prevents idle sleep",
+        deviceExternalMedia: "External disk is mounted",
+        deviceDisplay: "Driver keeps the display on",
+        deviceUSB: "USB device kept powered",
+        deviceThunderbolt: "Thunderbolt controller",
+        deviceBluetooth: "Bluetooth device paired",
+        deviceNetworkKeepAlive: "Network keepalive during sleep",
+        deviceNetworkWake: "Wake over the network",
+        deviceWake: "Requests a wake",
+        deviceOther: "Kernel driver",
+        unitMinute: "min",
+        unitHour: "h",
+        unitDay: "d",
+        lessThanMinute: "<1 min"
+    )
+
+    static let de = PowerManagementPanelStrings(
+        panelDescription: "Was den Mac gerade am Ruhezustand hindert",
+        canSleep: "Der Mac kann schlafen",
+        blockedFormat: "Ruhezustand blockiert (%d)",
+        displayOnly: "Nur das Display bleibt an",
+        canSleepCaption: "Nichts hält ihn wach, sobald er nicht benutzt wird.",
+        impactPreventsSleep: "Verhindert Ruhezustand",
+        impactKeepsDisplayOn: "Hält das Display an",
+        impactTransient: "Kurze Systemaufgabe",
+        impactNormal: "Normales Verhalten",
+        viaFormat: "über %@",
+        sinceFormat: "seit %@",
+        quit: "Beenden",
+        quitting: "Wird beendet …",
+        quitWaiting: "Die App ist noch nicht beendet. Vielleicht fragt sie, ob gesichert werden soll.",
+        showAllFormat: "Alle zeigen (%d weitere)",
+        showLess: "Weniger zeigen",
+        keepAwakeBadge: "Keep Awake",
+        settingSleepDisabled: "Der Ruhezustand ist für diesen Mac ausgeschaltet",
+        settingNeverSleeps: "Der Mac ist so eingestellt, dass er nie von selbst schläft",
+        settingRemoteSessionsFormat: "Entfernte Terminal-Sitzungen können ihn wach halten (%d)",
+        deviceCPU: "Treiber hält den Prozessor in Betrieb",
+        deviceIdleSleep: "Treiber verhindert den Ruhezustand",
+        deviceExternalMedia: "Externes Laufwerk ist aktiviert",
+        deviceDisplay: "Treiber hält das Display an",
+        deviceUSB: "USB-Gerät wird mit Strom versorgt",
+        deviceThunderbolt: "Thunderbolt-Controller",
+        deviceBluetooth: "Bluetooth-Gerät gekoppelt",
+        deviceNetworkKeepAlive: "Netzwerk-Keepalive im Ruhezustand",
+        deviceNetworkWake: "Aufwachen über das Netzwerk",
+        deviceWake: "Fordert ein Aufwachen an",
+        deviceOther: "Kernel-Treiber",
+        unitMinute: "min",
+        unitHour: "h",
+        unitDay: "T",
+        lessThanMinute: "<1 min"
+    )
+}

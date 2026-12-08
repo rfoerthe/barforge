@@ -837,6 +837,8 @@ enum DefaultsKey {
     // Power Management. The recorded power history lives in the feature's own
     // database, never here.
     static let powerManagementEnabled = "powerManagementEnabled"   // record the power history
+    static let powerManagementShowSystemBlockers = "powerManagementShowSystemBlockers" // also list short tasks and normal behavior
+    static let panelShowPowerManagement = "panelShowPowerManagement"
 
     // Window Layout — snapping, global shortcuts and optional pointer gestures.
     static let windowLayoutShortcutsEnabled = "windowLayoutShortcutsEnabled"
@@ -1673,6 +1675,8 @@ enum Defaults {
         DefaultsKey.timeTrackingRecordsShortcut: GlobalShortcut.timeTrackingRecordsDefault.storageValue,
         DefaultsKey.panelShowTimeTracking: true,
         DefaultsKey.powerManagementEnabled: false,
+        DefaultsKey.powerManagementShowSystemBlockers: false,
+        DefaultsKey.panelShowPowerManagement: true,
         DefaultsKey.screenshotShowCaptureMenuOnShortcut: true,
         DefaultsKey.recorderShowCaptureMenuOnShortcut: true,
         DefaultsKey.screenOCRShowCaptureMenuOnShortcut: false,

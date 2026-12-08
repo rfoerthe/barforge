@@ -453,6 +453,9 @@ if (( TEST )); then
         Sources/Vorssaint/Core/DiskAnalyzerStrings.swift
         Sources/Vorssaint/Core/TimeTrackingStrings.swift
         Sources/Vorssaint/Core/PowerManagementStrings.swift
+        Sources/Vorssaint/Core/PowerManagement/PMAssertion.swift
+        Sources/Vorssaint/Core/PowerManagement/PMPmsetSettings.swift
+        Sources/Vorssaint/Core/PowerManagement/PMBlockerClassifier.swift
         Sources/Vorssaint/Core/TimeTrackingStrings+ChineseSimplified.swift
         Sources/Vorssaint/Core/TimeTrackingStrings+ChineseTraditionalHK.swift
         Sources/Vorssaint/Core/TimeTrackingStrings+ChineseTraditionalTW.swift

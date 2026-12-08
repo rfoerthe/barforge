@@ -127,6 +127,7 @@ private extension PanelSectionID {
         case .toggles: return text.sectionToggles
         case .wallpaper: return FeatureStrings.wallpaper(L10n.shared.language).panelDescription
         case .timeTracking: return FeatureStrings.timeTracking(L10n.shared.language).panelDescription
+        case .powerManagement: return FeatureStrings.powerManagementPanel(L10n.shared.language).panelDescription
         }
     }
 }

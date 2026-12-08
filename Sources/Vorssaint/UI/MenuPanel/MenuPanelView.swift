@@ -86,6 +86,7 @@ struct MenuPanelView: View {
     @AppStorage(DefaultsKey.panelShowToggles) private var showToggles = true
     @AppStorage(DefaultsKey.panelShowWallpaper) private var showWallpaper = true
     @AppStorage(DefaultsKey.panelShowTimeTracking) private var showTimeTracking = true
+    @AppStorage(DefaultsKey.panelShowPowerManagement) private var showPowerManagement = true
     @AppStorage(DefaultsKey.panelSectionOrder) private var sectionOrderRaw = ""
     @State private var navigableContentHeight: CGFloat = 0
     @State private var metricContentHeight: CGFloat = 0
@@ -285,6 +286,7 @@ struct MenuPanelView: View {
         case .toggles: return 420
         case .wallpaper: return 480
         case .timeTracking: return 330
+        case .powerManagement: return 280
         }
     }
 
@@ -323,6 +325,7 @@ struct MenuPanelView: View {
         case .toggles: QuickTogglesSection(collapsible: collapsible)
         case .wallpaper: if showWallpaper { WallpaperSection(collapsible: collapsible) }
         case .timeTracking: if showTimeTracking { TimeTrackingSection(collapsible: collapsible) }
+        case .powerManagement: if showPowerManagement { PowerManagementSection(collapsible: collapsible) }
         }
     }
 
@@ -340,7 +343,7 @@ struct MenuPanelView: View {
     /// what keeps the tabs refreshing when Settings flips one of them.
     private func isSectionVisible(_ id: PanelSectionID) -> Bool {
         _ = (showKeepAwake, showBrightness, brightnessEnabled, showMixer, showSystem, showNetwork,
-             showDisk, showPower, showUtilities, showControls, showToggles, showWallpaper, showTimeTracking)
+             showDisk, showPower, showUtilities, showControls, showToggles, showWallpaper, showTimeTracking, showPowerManagement)
         return PanelLayout.isVisibleInPanel(id)
     }
 
