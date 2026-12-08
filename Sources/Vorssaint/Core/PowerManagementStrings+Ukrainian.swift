@@ -52,7 +52,8 @@ extension PowerManagementPanelStrings {
         stateDarkWake: "DarkWake",
         stateSleep: "Сон",
         stateOff: "Вимкнений",
-        stateUnknown: "Немає даних"
+        stateUnknown: "Немає даних",
+        darkWakeHelp: "Mac ненадовго прокидається під час сну, не вмикаючи дисплей, для фонових завдань на кшталт Power Nap, мережевих запитів або Bluetooth, а потім знову засинає."
     )
 }
 

@@ -52,7 +52,8 @@ extension PowerManagementPanelStrings {
         stateDarkWake: "DarkWake",
         stateSleep: "Uykuda",
         stateOff: "Kapalı",
-        stateUnknown: "Veri yok"
+        stateUnknown: "Veri yok",
+        darkWakeHelp: "Mac, uykudayken ekranı açmadan Power Nap, ağ istekleri veya Bluetooth gibi arka plan işleri için kısa süreliğine uyanır, sonra yeniden uyur."
     )
 }
 

@@ -211,6 +211,7 @@ struct PowerTimelineStrip: View {
                     swatch(state)
                     Text(name(of: state)).lineLimit(1)
                 }
+                .help(panel.help(for: state))
             }
             if !blocked.isEmpty {
                 HStack(spacing: 4) {

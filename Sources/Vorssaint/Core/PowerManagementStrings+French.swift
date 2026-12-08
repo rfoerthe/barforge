@@ -52,7 +52,8 @@ extension PowerManagementPanelStrings {
         stateDarkWake: "DarkWake",
         stateSleep: "En veille",
         stateOff: "Éteint",
-        stateUnknown: "Aucune donnée"
+        stateUnknown: "Aucune donnée",
+        darkWakeHelp: "Le Mac se réveille brièvement pendant la veille, sans allumer l’écran, pour des tâches en arrière-plan comme Power Nap, des requêtes réseau ou le Bluetooth, puis se remet en veille."
     )
 }
 

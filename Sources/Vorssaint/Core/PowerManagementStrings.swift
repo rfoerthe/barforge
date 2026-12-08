@@ -218,6 +218,8 @@ struct PowerManagementPanelStrings {
     let stateSleep: String
     let stateOff: String
     let stateUnknown: String
+    /// Tooltip: what a DarkWake is.
+    let darkWakeHelp: String
 }
 
 extension FeatureStrings {
@@ -291,7 +293,8 @@ extension PowerManagementPanelStrings {
         stateDarkWake: "DarkWake",
         stateSleep: "Asleep",
         stateOff: "Off",
-        stateUnknown: "No data"
+        stateUnknown: "No data",
+        darkWakeHelp: "The Mac wakes briefly while asleep, with the display off, for background work such as Power Nap, network requests or Bluetooth, then sleeps again."
     )
 
     static let de = PowerManagementPanelStrings(
@@ -342,7 +345,8 @@ extension PowerManagementPanelStrings {
         stateDarkWake: "DarkWake",
         stateSleep: "Ruhezustand",
         stateOff: "Aus",
-        stateUnknown: "Keine Daten"
+        stateUnknown: "Keine Daten",
+        darkWakeHelp: "Der Mac wacht im Ruhezustand kurz auf, ohne das Display einzuschalten, etwa für Power Nap, Netzwerkanfragen oder Bluetooth, und schläft dann weiter."
     )
 }
 
@@ -516,6 +520,11 @@ extension PowerManagementPanelStrings {
         case .off: return stateOff
         case .unknown: return stateUnknown
         }
+    }
+
+    /// The tooltip of a state: only DarkWake needs one, as nobody sees it.
+    func help(for state: PMState) -> String {
+        state == .darkWake ? darkWakeHelp : ""
     }
 
     /// The impact of an assertion type, as the blocker list words it.

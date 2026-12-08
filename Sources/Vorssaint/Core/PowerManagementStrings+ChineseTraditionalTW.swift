@@ -52,7 +52,8 @@ extension PowerManagementPanelStrings {
         stateDarkWake: "DarkWake",
         stateSleep: "睡眠",
         stateOff: "關機",
-        stateUnknown: "無資料"
+        stateUnknown: "無資料",
+        darkWakeHelp: "Mac 在睡眠期間短暫喚醒，不開啟顯示器，處理 Power Nap、網路請求或藍牙等背景工作，然後再次進入睡眠。"
     )
 }
 

@@ -52,7 +52,8 @@ extension PowerManagementPanelStrings {
         stateDarkWake: "DarkWake",
         stateSleep: "Spánok",
         stateOff: "Vypnutý",
-        stateUnknown: "Žiadne údaje"
+        stateUnknown: "Žiadne údaje",
+        darkWakeHelp: "Mac sa počas spánku nakrátko prebudí bez zapnutia displeja kvôli úlohám na pozadí, ako je Power Nap, sieťové požiadavky alebo Bluetooth, a potom znova zaspí."
     )
 }
 

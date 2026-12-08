@@ -52,7 +52,8 @@ extension PowerManagementPanelStrings {
         stateDarkWake: "DarkWake",
         stateSleep: "En reposo",
         stateOff: "Apagado",
-        stateUnknown: "Sin datos"
+        stateUnknown: "Sin datos",
+        darkWakeHelp: "El Mac se despierta brevemente durante el reposo, sin encender la pantalla, para tareas en segundo plano como Power Nap, solicitudes de red o Bluetooth, y luego vuelve al reposo."
     )
 }
 

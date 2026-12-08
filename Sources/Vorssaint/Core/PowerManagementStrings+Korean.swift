@@ -52,7 +52,8 @@ extension PowerManagementPanelStrings {
         stateDarkWake: "DarkWake",
         stateSleep: "잠자기",
         stateOff: "꺼짐",
-        stateUnknown: "데이터 없음"
+        stateUnknown: "데이터 없음",
+        darkWakeHelp: "잠자기 중에 Mac이 디스플레이를 켜지 않고 잠깐 깨어나 Power Nap, 네트워크 요청, Bluetooth 등의 백그라운드 작업을 처리한 뒤 다시 잠자기에 들어갑니다."
     )
 }
 

@@ -67,6 +67,7 @@ struct PowerHistoryView: View {
             Spacer(minLength: 12)
             Toggle(strings.showDarkWake, isOn: $model.showDarkWake)
                 .toggleStyle(.checkbox)
+                .help(panel.darkWakeHelp)
         }
         .controlSize(.regular)
     }
@@ -465,6 +466,7 @@ struct PowerHistoryTotals: View {
                     Text(String(format: strings.awakeFormat, PMFormat.duration(stats.awake, panel)))
                     Text(String(format: strings.asleepFormat, PMFormat.duration(stats.asleep, panel)))
                     Text(String(format: strings.darkWakesFormat, stats.darkWakes))
+                        .help(panel.darkWakeHelp)
                     Text(String(format: strings.wakesFormat, stats.wakes))
                 }
                 .font(.callout.monospacedDigit())
@@ -477,6 +479,7 @@ struct PowerHistoryTotals: View {
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
                         }
+                        .help(panel.help(for: state))
                     }
                 }
                 .font(.callout)
@@ -534,6 +537,13 @@ struct PowerHistoryInspector: View {
                 Text(panel.name(of: interval.value)).font(.title3.weight(.semibold))
             }
             Text(times(interval)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+            // A DarkWake happens unseen: say what it is where it is selected.
+            if interval.value == .darkWake {
+                Text(panel.darkWakeHelp)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let began = inspection.began {
                 Text(String(format: strings.beganFormat, began)).font(.callout).fixedSize(horizontal: false, vertical: true)
             }

@@ -52,7 +52,8 @@ extension PowerManagementPanelStrings {
         stateDarkWake: "DarkWake",
         stateSleep: "In stop",
         stateOff: "Spento",
-        stateUnknown: "Nessun dato"
+        stateUnknown: "Nessun dato",
+        darkWakeHelp: "Il Mac si riattiva brevemente durante lo stop, senza accendere lo schermo, per attività in background come Power Nap, richieste di rete o Bluetooth, poi torna in stop."
     )
 }
 

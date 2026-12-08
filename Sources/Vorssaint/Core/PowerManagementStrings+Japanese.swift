@@ -52,7 +52,8 @@ extension PowerManagementPanelStrings {
         stateDarkWake: "DarkWake",
         stateSleep: "スリープ",
         stateOff: "電源オフ",
-        stateUnknown: "データなし"
+        stateUnknown: "データなし",
+        darkWakeHelp: "スリープ中に Mac がディスプレイをオフのまま短時間起動し、Power Nap、ネットワーク要求、Bluetooth などのバックグラウンド処理を行ってから再びスリープします。"
     )
 }
 

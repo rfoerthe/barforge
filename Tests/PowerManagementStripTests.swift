@@ -90,10 +90,12 @@ extension PowerManagementTests {
         for strings in [PowerManagementPanelStrings.enUS, .de] {
             let texts = [strings.stripTitle, strings.stripNoHistory, strings.stripBlocked, strings.stripNow,
                          strings.stateActive, strings.stateLocked, strings.stateDisplayOff, strings.stateDarkWake,
-                         strings.stateSleep, strings.stateOff, strings.stateUnknown]
+                         strings.stateSleep, strings.stateOff, strings.stateUnknown, strings.darkWakeHelp]
             suite.expect(texts.allSatisfy { !$0.isEmpty } && Set(texts).count == texts.count
                          && String(format: strings.stripAsleepFormat, "2 h").contains("2 h"),
                          "the strip has distinct texts in English and German")
+            suite.expect(strings.help(for: .darkWake) == strings.darkWakeHelp && strings.help(for: .sleep).isEmpty,
+                         "only DarkWake explains itself in a tooltip")
         }
     }
 }
