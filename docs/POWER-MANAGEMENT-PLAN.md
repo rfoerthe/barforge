@@ -231,9 +231,9 @@ before the log window if Barforge was not running.
 
 ### 4.3 SQLite wrapper
 
-`TimeTrackingSQLite` is not tied to Time Tracking. In M0 it moves to `Services/SQLite/SQLiteDatabase.swift`. A
-`typealias TimeTrackingSQLite = SQLiteDatabase` leaves Time Tracking unchanged. This is a pure rename with no change in
-behavior, in its own commit. The Time Tracking tests must stay green.
+`TimeTrackingSQLite` is not tied to Time Tracking. In M0 it moves to `Services/SQLite/SQLiteDatabase.swift`, and its
+types become `SQLiteDatabase`, `SQLiteError` and `SQLiteValue`; Time Tracking's call sites are renamed with them. This
+is a pure rename with no change in behavior, in its own commit. The Time Tracking tests must stay green.
 
 ### 4.4 Classifying blockers (`PMBlockerClassifier`)
 

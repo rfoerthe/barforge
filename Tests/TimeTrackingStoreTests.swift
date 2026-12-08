@@ -223,7 +223,7 @@ enum TimeTrackingStoreTests {
         withDirectory(suite, "settings") { dir in
             // A database in schema 1 (without settings) with an open lunch break.
             do {
-                let conn = try TimeTrackingSQLite(url: dir.appendingPathComponent(TimeTrackingDatabase.fileName))
+                let conn = try SQLiteDatabase(url: dir.appendingPathComponent(TimeTrackingDatabase.fileName))
                 try conn.execute(TimeTrackingDatabase.schemaVersion1Tables)
                 try conn.execute("PRAGMA user_version = 1")
                 try conn.execute("INSERT INTO periods VALUES ('2026-11-16', 0, 28800, 36000)")
@@ -283,7 +283,7 @@ enum TimeTrackingStoreTests {
             // `work_rules` in its first version (without `free_days_count`), as an
             // older Tagwerk created and filled it.
             do {
-                let conn = try TimeTrackingSQLite(url: dir.appendingPathComponent(TimeTrackingDatabase.fileName))
+                let conn = try SQLiteDatabase(url: dir.appendingPathComponent(TimeTrackingDatabase.fileName))
                 try conn.execute(TimeTrackingDatabase.schemaVersion1Tables)
                 try conn.execute(TimeTrackingDatabase.schemaSettings)
                 try conn.execute(TimeTrackingDatabase.schemaWork)
@@ -466,7 +466,7 @@ enum TimeTrackingStoreTests {
             suite.expect(!names.contains("timetracking-2026-10-05.db"), "the oldest go")
             // A backup is a complete database with the state before the change.
             let backupURL = db.backupDirectory.appendingPathComponent("timetracking-2026-10-20.db")
-            let backup = try TimeTrackingSQLite(url: backupURL, readOnly: true)
+            let backup = try SQLiteDatabase(url: backupURL, readOnly: true)
             suite.expect(try backup.integer("SELECT count(*) FROM periods") == 19, "the state before the change")
             let mode = try FileManager.default.attributesOfItem(atPath: backupURL.path)[.posixPermissions] as? NSNumber
             suite.expect(mode?.intValue == 0o600, "backups are owner-only")
@@ -643,7 +643,7 @@ enum TimeTrackingStoreTests {
     private static func newerSchemaIsRefused(_ suite: TestSuite) {
         withDirectory(suite, "newer") { dir in
             do {
-                let conn = try TimeTrackingSQLite(url: dir.appendingPathComponent(TimeTrackingDatabase.fileName))
+                let conn = try SQLiteDatabase(url: dir.appendingPathComponent(TimeTrackingDatabase.fileName))
                 try conn.execute("PRAGMA user_version = 4")
             }
             do {
@@ -733,7 +733,7 @@ enum TimeTrackingStoreTests {
             try withDefaults { defaults in
                 let source = dir.appendingPathComponent("tagwerk.db")
                 do {
-                    let tagwerk = try TimeTrackingSQLite(url: source)
+                    let tagwerk = try SQLiteDatabase(url: source)
                     _ = try tagwerk.text("PRAGMA journal_mode = WAL")
                     try TimeTrackingDatabase.initSchema(tagwerk)
                     try tagwerk.run("INSERT INTO periods (date, idx, from_s, to_s) VALUES ('2026-11-16', 0, 28800, 43200)")
@@ -749,7 +749,7 @@ enum TimeTrackingStoreTests {
                              && !manager.fileExists(atPath: source.path + "-shm"),
                              "a WAL database (header bytes 18 and 19) without its -shm file")
                 do {
-                    let readOnly = try TimeTrackingSQLite(url: source, readOnly: true)
+                    let readOnly = try SQLiteDatabase(url: source, readOnly: true)
                     _ = try readOnly.integer("PRAGMA user_version")
                     suite.expect(false, "a read-only connection cannot read it (SQLite's rule)")
                 } catch {
@@ -770,7 +770,7 @@ enum TimeTrackingStoreTests {
                 let db = try open(dir.appendingPathComponent("barforge", isDirectory: true))
                 let old = dir.appendingPathComponent("old.db")
                 do {
-                    let conn = try TimeTrackingSQLite(url: old)
+                    let conn = try SQLiteDatabase(url: old)
                     try conn.execute(TimeTrackingDatabase.schemaVersion1Tables)
                     try conn.execute("PRAGMA user_version = 2")
                 }

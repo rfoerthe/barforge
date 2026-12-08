@@ -59,7 +59,7 @@ enum TimeTrackingTagwerkImport {
         // Read-write but never created and never written: Tagwerk keeps its
         // database in WAL mode, and while Tagwerk is not running its `-shm`
         // file is gone, which a read-only connection cannot recreate.
-        let tagwerk = try TimeTrackingSQLite(url: source, create: false)
+        let tagwerk = try SQLiteDatabase(url: source, create: false)
         try tagwerk.setBusyTimeout(seconds: 5)
         let version = try tagwerk.integer("PRAGMA user_version") ?? 0
         guard version == TimeTrackingDatabase.schemaVersion else { throw Failure.unsupportedSchema(version) }
