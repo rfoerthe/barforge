@@ -345,6 +345,7 @@ final class FeatureRuntime: ObservableObject {
         .scratchpad: { ScratchpadService.shared.syncWithPreferences() },
         .diskAnalyzer: { DiskAnalyzerService.shared.syncWithPreferences() },
         .timeTracking: { TimeTrackingService.shared.syncWithPreferences() },
+        .powerManagement: { PowerManagementService.shared.syncWithPreferences() },
         .commandBar: { CommandBarService.shared.syncWithPreferences() },
         .cleaner: {
             CleanerScheduler.shared.syncWithPreferences()

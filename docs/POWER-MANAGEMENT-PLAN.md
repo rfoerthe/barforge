@@ -2,6 +2,11 @@
 
 As of 08 Dec 2026 · Target: the next feature release after Barforge 1.1.0 (Swift 6.2, macOS 26)
 
+> **Status (08 Dec 2026):** M0 is done on the branch `claude/power-management-feature-999c16`: the shared SQLite
+> wrapper, the catalog entry, the Settings page with the recording switch, strings in all 15 languages and the
+> `power-management` test suite. Build, tests and selftest are green; the Feature Hub and Settings page are not yet
+> checked by hand in the running app. Next: M1 (live blockers) and M2 (own recording), which can run in parallel.
+
 ## 1. Goal and scope
 
 Barforge gets a new installable feature, **Power Management**. It answers two questions:

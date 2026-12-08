@@ -148,6 +148,7 @@ enum ReleaseChangeAliases {
         case .portManager: return ["port manager"]
         case .diskAnalyzer: return ["disk analyzer", "disk analysis"]
         case .timeTracking: return ["time tracking", "working time", "work time"]
+        case .powerManagement: return ["power management", "power states", "sleep blockers", "prevents sleep"]
         case .monitorCPU: return ["cpu temperature", "cpu load", "cpu readings", "per core", "per-core",
             "processor temperature", "process breakdowns", "cpu alert", "cpu and gpu temperatures"]
         case .monitorGPU: return ["gpu usage", "gpu load", "gpu temperature", "gpu temperatures",

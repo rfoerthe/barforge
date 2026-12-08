@@ -401,6 +401,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         if AppFeature.timeTracking.isAvailable {
             TimeTrackingService.shared.shutdown()
         }
+        // Notes the quit so the power history can tell a gap from a crash.
+        if AppFeature.powerManagement.isAvailable {
+            PowerManagementService.shared.shutdown()
+        }
         // Every macOS shortcut a feature took over goes back now, whichever
         // feature held it; not all of them suspend here.
         SystemShortcutTakeover.restoreAll()
