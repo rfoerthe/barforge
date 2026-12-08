@@ -286,7 +286,7 @@ struct MenuPanelView: View {
         case .toggles: return 420
         case .wallpaper: return 480
         case .timeTracking: return 330
-        case .powerManagement: return 280
+        case .powerManagement: return 380
         }
     }
 

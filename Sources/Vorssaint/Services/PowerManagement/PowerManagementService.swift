@@ -20,6 +20,8 @@ final class PowerManagementService: ObservableObject {
     @Published private(set) var fault: String?
     /// The last read of the system log understood none of it.
     @Published private(set) var logFormatUnknown = false
+    /// Goes up when an import changed the history, so views reload.
+    @Published private(set) var revision = 0
 
     private let queue = DispatchQueue(label: "PowerManagement.History", qos: .utility)
     /// Only touched on `queue`.
@@ -58,6 +60,22 @@ final class PowerManagementService: ObservableObject {
                 let store = try self?.openStore(createIfMissing: false)
                 let events = try store?.events(from: from, to: to) ?? []
                 return PMTimeline.lanes(events, from: from, to: to, now: Date())
+            }
+            DispatchQueue.main.async { completion(result) }
+        }
+    }
+
+    /// The lanes and the assertion spans of `[from, to)`, as the panel strip
+    /// and the window draw them. Read off the main thread.
+    func history(from: Date, to: Date,
+                 completion: @escaping (Result<(lanes: PMTimeline.Lanes, spans: [PMAssertionSpan]), Error>) -> Void) {
+        queue.async { [weak self] in
+            let result = Result { () -> (lanes: PMTimeline.Lanes, spans: [PMAssertionSpan]) in
+                guard let store = try self?.openStore(createIfMissing: false) else {
+                    return (PMTimeline.Lanes(states: [], power: []), [])
+                }
+                let events = try store.events(from: from, to: to)
+                return (PMTimeline.lanes(events, from: from, to: to, now: Date()), try store.spans(from: from, to: to))
             }
             DispatchQueue.main.async { completion(result) }
         }
@@ -132,6 +150,7 @@ final class PowerManagementService: ObservableObject {
                     self.importingLog = false
                     guard self.isActive else { return }
                     self.lastLogImport = now
+                    if recognized == true { self.revision += 1 }
                     if let recognized, self.logFormatUnknown == recognized { self.logFormatUnknown = !recognized }
                 }
             }

@@ -18,6 +18,7 @@ enum PowerManagementTests {
         format(suite)
         history(suite)
         logImport(suite)
+        strip(suite)
     }
 
     private static func catalog(_ suite: TestSuite) {

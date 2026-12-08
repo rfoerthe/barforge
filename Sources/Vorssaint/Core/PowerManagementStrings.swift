@@ -205,6 +205,19 @@ struct PowerManagementPanelStrings {
     let lessThanMinute: String
     /// Settings: the system log could not be read in this macOS version.
     let logFormatUnknown: String
+    let stripTitle: String
+    /// `%@`: a duration.
+    let stripAsleepFormat: String
+    let stripNoHistory: String
+    let stripBlocked: String
+    let stripNow: String
+    let stateActive: String
+    let stateLocked: String
+    let stateDisplayOff: String
+    let stateDarkWake: String
+    let stateSleep: String
+    let stateOff: String
+    let stateUnknown: String
 }
 
 extension FeatureStrings {
@@ -253,7 +266,19 @@ extension PowerManagementPanelStrings {
         unitHour: "h",
         unitDay: "d",
         lessThanMinute: "<1 min",
-        logFormatUnknown: "The system’s power log could not be read on this macOS version. The history shows only what Barforge recorded itself; DarkWake and the time before Barforge started are missing."
+        logFormatUnknown: "The system’s power log could not be read on this macOS version. The history shows only what Barforge recorded itself; DarkWake and the time before Barforge started are missing.",
+        stripTitle: "Last 24 hours",
+        stripAsleepFormat: "Asleep %@",
+        stripNoHistory: "Turn on recording in Settings to see when this Mac was awake and asleep.",
+        stripBlocked: "Sleep blocked",
+        stripNow: "now",
+        stateActive: "Active",
+        stateLocked: "Locked",
+        stateDisplayOff: "Display off",
+        stateDarkWake: "DarkWake",
+        stateSleep: "Asleep",
+        stateOff: "Off",
+        stateUnknown: "No data"
     )
 
     static let de = PowerManagementPanelStrings(
@@ -292,6 +317,18 @@ extension PowerManagementPanelStrings {
         unitHour: "h",
         unitDay: "T",
         lessThanMinute: "<1 min",
-        logFormatUnknown: "Das Energieprotokoll des Systems ließ sich in dieser macOS-Version nicht lesen. Der Verlauf zeigt nur, was Barforge selbst aufgezeichnet hat; DarkWake und die Zeit vor dem Start von Barforge fehlen."
+        logFormatUnknown: "Das Energieprotokoll des Systems ließ sich in dieser macOS-Version nicht lesen. Der Verlauf zeigt nur, was Barforge selbst aufgezeichnet hat; DarkWake und die Zeit vor dem Start von Barforge fehlen.",
+        stripTitle: "Letzte 24 Stunden",
+        stripAsleepFormat: "Geschlafen: %@",
+        stripNoHistory: "Schalte die Aufzeichnung in den Einstellungen ein, um zu sehen, wann dieser Mac wach war und wann er geschlafen hat.",
+        stripBlocked: "Ruhezustand blockiert",
+        stripNow: "jetzt",
+        stateActive: "Aktiv",
+        stateLocked: "Gesperrt",
+        stateDisplayOff: "Display aus",
+        stateDarkWake: "DarkWake",
+        stateSleep: "Ruhezustand",
+        stateOff: "Aus",
+        stateUnknown: "Keine Daten"
     )
 }

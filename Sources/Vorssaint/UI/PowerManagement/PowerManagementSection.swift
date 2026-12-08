@@ -4,8 +4,8 @@
 import AppKit
 import SwiftUI
 
-/// Power Management tab in the menu panel: whether the Mac can sleep, and
-/// the apps, devices and settings that keep it awake. Short system tasks and
+/// Power Management tab in the menu panel: whether the Mac can sleep, the
+/// last 24 hours, and the apps, devices and settings that keep it awake. Short system tasks and
 /// normal behavior stay folded away behind "Show all".
 struct PowerManagementSection: View {
     @ObservedObject private var l10n = L10n.shared
@@ -27,6 +27,8 @@ struct PowerManagementSection: View {
             VStack(alignment: .leading, spacing: 10) {
                 summaryCard
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .panelCard()
+                PowerTimelineStrip(panel: panel, locale: l10n.language.formattingLocale())
                     .panelCard()
                 if !rows.isEmpty {
                     // Durations and the quit hint age even while the list

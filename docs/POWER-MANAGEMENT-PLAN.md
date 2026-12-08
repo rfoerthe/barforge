@@ -2,7 +2,7 @@
 
 As of 08 Dec 2026 · Target: the next feature release after Barforge 1.1.0 (Swift 6.2, macOS 26)
 
-> **Status (08 Dec 2026):** M0 to M3 are done on the branch `claude/power-management-feature-999c16`.
+> **Status (08 Dec 2026):** M0 to M4 are done on the branch `claude/power-management-feature-999c16`.
 > - M0: the shared SQLite wrapper, the catalog entry, the Settings page with the recording switch, strings in all
 >   15 languages and the `power-management` test suite.
 > - M1: the live blocker list in the menu panel with a summary line, "Show all" for short tasks and normal behavior,
@@ -43,9 +43,18 @@ As of 08 Dec 2026 · Target: the next feature release after Barforge 1.1.0 (Swif
 >   - Not used yet: `Summary-` lines (the "Blocked" lane, M5) and `Wake Requests` (the inspector, M5).
 >   - Not verified: the `Start`, `Shutdown` and `Restart` lines, as no restart happened within the log window. They
 >     count as unknown lines; restarts come from `kern.boottime` (M2).
-> - Not yet checked by hand in the running app: the Feature Hub, the Settings page, the panel section, a recorded
->   day and the import in the running app (the reads and the import were checked live in a probe).
-> - Next: M4 (timeline strip in the panel).
+> - M4: `PowerTimelineStrip` in the panel section shows the last 24 hours as the state lane (height and color per
+>   state, hatching for "locked" and "no data") above a thin "Sleep blocked" lane, with hour marks at 0, 6, 12 and
+>   18 o'clock, the time asleep, a legend of the states shown, and on hover the state, its times and its length. The
+>   layout is pure (`PMStrip`, tested). It reads the history when the panel opens, every minute while it is shown and
+>   after each log import, so it is current after sleep and wake without a relaunch. Rendered offscreen from the real
+>   log in light and dark mode, English and German. Deviations:
+>   - The "Sleep blocked" lane is the union of the stored assertion spans that prevent sleep, not the `Summary-`
+>     lines: it needs no second source and matches the spans the window will list.
+>   - A click does not open the window yet: the window comes with M5.
+> - Not yet checked by hand in the running app: the Feature Hub, the Settings page, the panel section with the strip,
+>   a recorded day and the import (the reads, the import and the strip were checked in probes).
+> - Next: M5 (the Power History window).
 
 ## 1. Goal and scope
 
