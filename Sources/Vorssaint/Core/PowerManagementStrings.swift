@@ -332,3 +332,162 @@ extension PowerManagementPanelStrings {
         stateUnknown: "Keine Daten"
     )
 }
+
+/// The Power History window and the history settings, English and German;
+/// the other languages use English until M6.
+struct PowerHistoryStrings: Equatable {
+    let windowTitle: String
+    let day: String
+    let week: String
+    let today: String
+    let previous: String
+    let next: String
+    let showDarkWake: String
+    let laneState: String
+    let lanePower: String
+    let laneBlocked: String
+    let powerAC: String
+    let powerBattery: String
+    let powerUPS: String
+    let powerUnknown: String
+    let inspectorEmpty: String
+    /// `%@`: a reason ("Idle Sleep").
+    let beganFormat: String
+    let endedFormat: String
+    let whyAwake: String
+    let nothingBlocked: String
+    let keptDisplay: String
+    /// `%@`: a duration.
+    let heldFormat: String
+    let stillHeld: String
+    let totalsDay: String
+    let totalsWeek: String
+    /// `%@`: a duration.
+    let awakeFormat: String
+    let asleepFormat: String
+    /// `%d`: a count.
+    let darkWakesFormat: String
+    let wakesFormat: String
+    let wakeReasons: String
+    let noData: String
+    let showHistory: String
+    let clearHistory: String
+    let clearTitle: String
+    let clearMessage: String
+    let clearButton: String
+    let cancel: String
+}
+
+extension FeatureStrings {
+    static func powerHistory(_ language: AppLanguage) -> PowerHistoryStrings {
+        switch language {
+        case .de: return .de
+        default: return .enUS
+        }
+    }
+}
+
+extension PowerHistoryStrings {
+    static let enUS = PowerHistoryStrings(
+        windowTitle: "Power History",
+        day: "Day",
+        week: "Week",
+        today: "Today",
+        previous: "Previous",
+        next: "Next",
+        showDarkWake: "Show DarkWake",
+        laneState: "State",
+        lanePower: "Power",
+        laneBlocked: "Blocked",
+        powerAC: "Power adapter",
+        powerBattery: "Battery",
+        powerUPS: "UPS",
+        powerUnknown: "Unknown",
+        inspectorEmpty: "Click a stretch in the chart to see why the Mac was awake or asleep.",
+        beganFormat: "Began: %@",
+        endedFormat: "Ended: %@",
+        whyAwake: "Why didn’t it sleep?",
+        nothingBlocked: "Nothing kept it awake: it was in use, or not idle long enough to sleep.",
+        keptDisplay: "Kept the display on",
+        heldFormat: "%@ of this time",
+        stillHeld: "still held",
+        totalsDay: "This day",
+        totalsWeek: "These 7 days",
+        awakeFormat: "Awake %@",
+        asleepFormat: "Asleep %@",
+        darkWakesFormat: "%d DarkWakes",
+        wakesFormat: "%d wakes",
+        wakeReasons: "Most frequent wake reasons",
+        noData: "No history for this time.",
+        showHistory: "Show History…",
+        clearHistory: "Clear History…",
+        clearTitle: "Delete the power history?",
+        clearMessage: "This removes everything Barforge recorded and read from the system log. It cannot be undone.",
+        clearButton: "Delete",
+        cancel: "Cancel"
+    )
+
+    static let de = PowerHistoryStrings(
+        windowTitle: "Energieverlauf",
+        day: "Tag",
+        week: "Woche",
+        today: "Heute",
+        previous: "Zurück",
+        next: "Weiter",
+        showDarkWake: "DarkWake zeigen",
+        laneState: "Zustand",
+        lanePower: "Strom",
+        laneBlocked: "Blockiert",
+        powerAC: "Netzteil",
+        powerBattery: "Batterie",
+        powerUPS: "USV",
+        powerUnknown: "Unbekannt",
+        inspectorEmpty: "Klicke auf einen Abschnitt im Diagramm, um zu sehen, warum der Mac wach war oder geschlafen hat.",
+        beganFormat: "Begann: %@",
+        endedFormat: "Endete: %@",
+        whyAwake: "Warum hat er nicht geschlafen?",
+        nothingBlocked: "Nichts hat ihn wach gehalten: Er wurde benutzt oder war nicht lange genug unbenutzt.",
+        keptDisplay: "Hielt das Display an",
+        heldFormat: "%@ dieser Zeit",
+        stillHeld: "noch aktiv",
+        totalsDay: "Dieser Tag",
+        totalsWeek: "Diese 7 Tage",
+        awakeFormat: "Wach: %@",
+        asleepFormat: "Geschlafen: %@",
+        darkWakesFormat: "%d DarkWakes",
+        wakesFormat: "%d-mal aufgewacht",
+        wakeReasons: "Häufigste Weckgründe",
+        noData: "Für diese Zeit gibt es keinen Verlauf.",
+        showHistory: "Verlauf zeigen …",
+        clearHistory: "Verlauf löschen …",
+        clearTitle: "Energieverlauf löschen?",
+        clearMessage: "Damit wird alles entfernt, was Barforge aufgezeichnet und aus dem Systemprotokoll gelesen hat. Das lässt sich nicht widerrufen.",
+        clearButton: "Löschen",
+        cancel: "Abbrechen"
+    )
+}
+
+extension PowerManagementPanelStrings {
+    /// The name of a state in the strip, the window and VoiceOver.
+    func name(of state: PMState) -> String {
+        switch state {
+        case .active: return stateActive
+        case .locked: return stateLocked
+        case .displayOff: return stateDisplayOff
+        case .darkWake: return stateDarkWake
+        case .sleep: return stateSleep
+        case .off: return stateOff
+        case .unknown: return stateUnknown
+        }
+    }
+
+    /// The impact of an assertion type, as the blocker list words it.
+    func impactText(_ impact: PMBlockerImpact) -> String {
+        switch impact {
+        case .preventsSleep: return impactPreventsSleep
+        case .keepsDisplayOn: return impactKeepsDisplayOn
+        case .transient: return impactTransient
+        case .normal: return impactNormal
+        }
+    }
+}

@@ -28,7 +28,8 @@ struct PowerManagementSection: View {
                 summaryCard
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .panelCard()
-                PowerTimelineStrip(panel: panel, locale: l10n.language.formattingLocale())
+                PowerTimelineStrip(panel: panel, history: FeatureStrings.powerHistory(l10n.language),
+                                   locale: l10n.language.formattingLocale())
                     .panelCard()
                 if !rows.isEmpty {
                     // Durations and the quit hint age even while the list

@@ -13,6 +13,7 @@ import SwiftUI
 /// after a log import; a panel opened after waking reads afresh.
 struct PowerTimelineStrip: View {
     let panel: PowerManagementPanelStrings
+    let history: PowerHistoryStrings
     let locale: Locale
 
     @ObservedObject private var service = PowerManagementService.shared
@@ -42,6 +43,14 @@ struct PowerTimelineStrip: View {
                         .font(.system(size: 10.5).monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
+                Button { service.showHistory() } label: {
+                    Image(systemName: "chart.bar.xaxis")
+                        .font(.system(size: 11, weight: .medium))
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .help(history.showHistory)
+                .accessibilityLabel(history.showHistory)
             }
             if loaded, !hasData, !service.isActive {
                 Text(panel.stripNoHistory)
@@ -61,8 +70,7 @@ struct PowerTimelineStrip: View {
                 caption
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilitySummary)
+        .accessibilityElement(children: .contain)
         .task(id: service.revision) {
             while !Task.isCancelled {
                 reload()
@@ -104,6 +112,15 @@ struct PowerTimelineStrip: View {
         }
         .frame(height: Self.laneHeight + Self.laneGap + Self.blockedHeight)
         .contentShape(Rectangle())
+        .onTapGesture { point in
+            let x = min(max(Double(point.x), 0), width)
+            service.showHistory(at: PMStrip.date(atX: x, in: range, width: width))
+        }
+        .help(history.showHistory)
+        .accessibilityElement()
+        .accessibilityLabel(accessibilitySummary)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { service.showHistory() }
         .onContinuousHover { phase in
             switch phase {
             case let .active(point):
@@ -278,17 +295,7 @@ struct PowerTimelineStrip: View {
         return ([panel.stripTitle] + parts).joined(separator: ", ")
     }
 
-    private func name(of state: PMState) -> String {
-        switch state {
-        case .active: return panel.stateActive
-        case .locked: return panel.stateLocked
-        case .displayOff: return panel.stateDisplayOff
-        case .darkWake: return panel.stateDarkWake
-        case .sleep: return panel.stateSleep
-        case .off: return panel.stateOff
-        case .unknown: return panel.stateUnknown
-        }
-    }
+    private func name(of state: PMState) -> String { panel.name(of: state) }
 
     /// Readable on the light and the dark panel.
     static func color(_ state: PMState, _ scheme: ColorScheme) -> Color {

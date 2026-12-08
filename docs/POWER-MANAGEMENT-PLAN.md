@@ -2,7 +2,7 @@
 
 As of 08 Dec 2026 · Target: the next feature release after Barforge 1.1.0 (Swift 6.2, macOS 26)
 
-> **Status (08 Dec 2026):** M0 to M4 are done on the branch `claude/power-management-feature-999c16`.
+> **Status (08 Dec 2026):** M0 to M5 are done on the branch `claude/power-management-feature-999c16`.
 > - M0: the shared SQLite wrapper, the catalog entry, the Settings page with the recording switch, strings in all
 >   15 languages and the `power-management` test suite.
 > - M1: the live blocker list in the menu panel with a summary line, "Show all" for short tasks and normal behavior,
@@ -51,10 +51,32 @@ As of 08 Dec 2026 · Target: the next feature release after Barforge 1.1.0 (Swif
 >   log in light and dark mode, English and German. Deviations:
 >   - The "Sleep blocked" lane is the union of the stored assertion spans that prevent sleep, not the `Summary-`
 >     lines: it needs no second source and matches the spans the window will list.
->   - A click does not open the window yet: the window comes with M5.
+>   - A click does not open the window yet: the window comes with M5 (done there).
+> - M5: the Power History window (`PowerHistoryWindowController`, Dock icon while open) with a day view in Swift
+>   Charts (state, power source and "Sleep blocked" lanes, hover caption, click to select, the selection highlighted,
+>   a VoiceOver label and value per interval), a week view with seven rows from 0 to 24 h and each day's DarkWakes and
+>   time asleep beside it (a click opens that day at that time), navigation across 30 days, the "Show DarkWake"
+>   filter, totals per day and week (time per state, DarkWakes, wakes, the most frequent wake reasons) and the
+>   inspector: the reasons the interval began and ended, then "Why didn't it sleep?" with the sleep-preventing
+>   assertions sorted by how long they overlapped, then those that only kept the display on. Entry points: a button
+>   in the panel strip's header, a click on the strip (opens the window at that moment), "Show History…" and
+>   "Clear History…" (with a confirmation) in Settings; uninstalling the feature closes the window. The logic is pure
+>   (`PMHistory`, tested). Rendered offscreen from a real week in light and dark mode, English and German.
+>   Deviations:
+>   - The controls sit in the window's own header, not in an `NSToolbar`: the content is one view, and a segmented
+>     picker with arrows reads better there than in a toolbar of a window without a document.
+>   - The 30 days are read at once (a few thousand rows) and day, week, totals and inspector are cut from them, so
+>     navigating never waits for the database. The window reads again every minute and after each import.
+>   - Wake reasons are grouped by their first two words without register values (`smc.sysState.Wake wifibt`), as
+>     the rest differs from wake to wake.
+>   - `Wake Requests` lines are still not used: the inspector names the reasons from the `Wake` / `DarkWake` /
+>     `Sleep` lines at the edges of the interval, which already say what woke the Mac.
+>   - Swift Charts puts the names of categorical lanes at the edge of the lane, not its middle; the window keeps the
+>     axis room and draws the names itself at the middle (`PowerHistoryLaneLabels`).
 > - Not yet checked by hand in the running app: the Feature Hub, the Settings page, the panel section with the strip,
->   a recorded day and the import (the reads, the import and the strip were checked in probes).
-> - Next: M5 (the Power History window).
+>   the window with hover and clicks, a recorded day and the import (the reads, the import, the strip and the window
+>   were checked in probes and offscreen renders).
+> - Next: M6 (languages, docs, release).
 
 ## 1. Goal and scope
 

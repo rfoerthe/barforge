@@ -11,6 +11,13 @@ import Foundation
 /// system log knows (DarkWake, wake reasons, who held which assertion, the
 /// week before). Every database access runs on one serial queue. The blocker list (`SleepBlockerMonitor`) needs no switch: it reads
 /// only while the panel shows it. See docs/POWER-MANAGEMENT-PLAN.md.
+/// One stretch of the history, as the strip and the window read it.
+struct PMHistorySlice {
+    var lanes: PMTimeline.Lanes
+    var spans: [PMAssertionSpan]
+    var events: [PMEvent]
+}
+
 final class PowerManagementService: ObservableObject {
     static let shared = PowerManagementService()
 
@@ -39,10 +46,18 @@ final class PowerManagementService: ObservableObject {
     /// Called by the hub, by the settings switch and at launch. An
     /// uninstalled feature keeps nothing resident.
     func syncWithPreferences() {
+        if !AppFeature.powerManagement.isAvailable { PowerHistoryWindowController.shared.close() }
         let active = AppFeature.powerManagement.isAvailable
             && UserDefaults.standard.bool(forKey: DefaultsKey.powerManagementEnabled)
         guard active != isActive else { return }
         if active { activate() } else { deactivate() }
+    }
+
+    /// "Show History…" in the panel and in Settings, and a click on the
+    /// panel strip (`date`): opens the Power History window or brings it to
+    /// the front. It also works while recording is off.
+    func showHistory(at date: Date? = nil) {
+        PowerHistoryWindowController.shared.show(at: date)
     }
 
     /// Notes a regular quit before the app ends: `appStop` is on disk when
@@ -65,19 +80,42 @@ final class PowerManagementService: ObservableObject {
         }
     }
 
-    /// The lanes and the assertion spans of `[from, to)`, as the panel strip
-    /// and the window draw them. Read off the main thread.
-    func history(from: Date, to: Date,
-                 completion: @escaping (Result<(lanes: PMTimeline.Lanes, spans: [PMAssertionSpan]), Error>) -> Void) {
+    /// The lanes, the assertion spans and the events of `[from, to)`, as the
+    /// panel strip and the window draw them. Read off the main thread.
+    func history(from: Date, to: Date, completion: @escaping (Result<PMHistorySlice, Error>) -> Void) {
         queue.async { [weak self] in
-            let result = Result { () -> (lanes: PMTimeline.Lanes, spans: [PMAssertionSpan]) in
+            let result = Result { () -> PMHistorySlice in
                 guard let store = try self?.openStore(createIfMissing: false) else {
-                    return (PMTimeline.Lanes(states: [], power: []), [])
+                    return PMHistorySlice(lanes: PMTimeline.Lanes(states: [], power: []), spans: [], events: [])
                 }
                 let events = try store.events(from: from, to: to)
-                return (PMTimeline.lanes(events, from: from, to: to, now: Date()), try store.spans(from: from, to: to))
+                return PMHistorySlice(lanes: PMTimeline.lanes(events, from: from, to: to, now: Date()),
+                                      spans: try store.spans(from: from, to: to), events: events)
             }
             DispatchQueue.main.async { completion(result) }
+        }
+    }
+
+    /// Deletes the whole history (Settings, "Clear History"). The recording,
+    /// if on, starts afresh, and the log import fills the last week in again.
+    func clearHistory(completion: @escaping () -> Void = {}) {
+        queue.async { [weak self] in
+            if let store = try? self?.openStore(createIfMissing: false) {
+                self?.perform { _ in try store.clear() }
+            }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.lastLogImport = nil
+                if let recorder = self.recorder {
+                    // A fresh start writes what the Mac is doing right now,
+                    // and the log fills in the last week again.
+                    recorder.stop()
+                    recorder.start()
+                    self.importLogIfDue(force: true)
+                }
+                self.revision += 1
+                completion()
+            }
         }
     }
 

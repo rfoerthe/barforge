@@ -9,8 +9,11 @@ struct PowerManagementSettings: View {
     @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.powerManagementEnabled) private var enabled = false
     @ObservedObject private var service = PowerManagementService.shared
+    @State private var confirmClear = false
+    @State private var clearing = false
 
     private var strings: PowerManagementFeatureStrings { FeatureStrings.powerManagement(l10n.language) }
+    private var history: PowerHistoryStrings { FeatureStrings.powerHistory(l10n.language) }
 
     var body: some View {
         ScrollView {
@@ -32,6 +35,23 @@ struct PowerManagementSettings: View {
                             }
                     }
                 }
+                SettingsCard {
+                    HStack(spacing: 10) {
+                        Button {
+                            service.showHistory()
+                        } label: {
+                            Label(history.showHistory, systemImage: "chart.bar.xaxis")
+                        }
+                        Spacer(minLength: 12)
+                        Button(role: .destructive) {
+                            confirmClear = true
+                        } label: {
+                            Label(history.clearHistory, systemImage: "trash")
+                        }
+                        .disabled(clearing)
+                    }
+                    .padding(.vertical, 4)
+                }
                 if service.isActive, service.logFormatUnknown {
                     Label(FeatureStrings.powerManagementPanel(l10n.language).logFormatUnknown,
                           systemImage: "exclamationmark.triangle")
@@ -49,5 +69,14 @@ struct PowerManagementSettings: View {
             .padding(22)
         }
         .toggleStyle(.switch)
+        .alert(history.clearTitle, isPresented: $confirmClear) {
+            Button(history.cancel, role: .cancel) {}
+            Button(history.clearButton, role: .destructive) {
+                clearing = true
+                service.clearHistory { clearing = false }
+            }
+        } message: {
+            Text(history.clearMessage)
+        }
     }
 }
