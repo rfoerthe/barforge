@@ -68,6 +68,15 @@ enum PMHistory {
         states.first { $0.start <= date && date < $0.end }
     }
 
+    /// The time the pointer refers to inside `range`, none outside it or
+    /// after the data loaded. A state ends where the next begins, so the very
+    /// end belongs to none: the pointer there means the moment just before.
+    static func hoverDate(_ date: Date, in range: DateInterval, loadedAt: Date) -> Date? {
+        let end = min(range.end, loadedAt)
+        guard date >= range.start, date <= end else { return nil }
+        return date < end ? date : max(range.start, end.addingTimeInterval(-1))
+    }
+
     // MARK: Totals
 
     struct ReasonCount: Equatable {
