@@ -133,6 +133,21 @@ extension PowerManagementTests {
                      "sleep blockers are sorted by how long they overlapped; held ones run until now")
         suite.expect(inspection.display.map(\.span.logID) == ["video"] && inspection.display.first?.overlap == 3600,
                      "display assertions are listed apart; short system tasks and earlier spans are left out")
+        suite.expect(inspection.blockers.map(\.total) == [7200, 5400, 600]
+                     && !inspection.blockers.contains(where: \.isLongRunning),
+                     "each blocker knows how long it was held in all, until now if still held")
+
+        let days = span("days", "PreventUserIdleSystemSleep", berlinDate(12, 5, 0, 14), nil)
+        let ended = span("ended", "PreventUserIdleSystemSleep", berlinDate(12, 6, 9), berlinDate(12, 8, 9, 50))
+        let withDays = PMHistory.inspect(interval, events: events, spans: spans + [ended, days], now: now)
+        suite.expect(withDays.blockers.map(\.span.logID) == ["days", "ended", "long", "held", "short"]
+                     && withDays.blockers.prefix(2).allSatisfy(\.isLongRunning)
+                     && withDays.blockers.first?.total == now.timeIntervalSince(berlinDate(12, 5, 0, 14)),
+                     "blockers held for more than a day come first, the longest first, however little they overlapped")
+        suite.expect(PMHistory.Held(span: days, overlap: 1, total: PMHistory.longRunning).isLongRunning
+                     && !PMHistory.Held(span: days, overlap: 1, total: PMHistory.longRunning - 1).isLongRunning,
+                     "a day held is long-running")
+
         let quiet = PMHistory.inspect(PMInterval(start: berlinDate(12, 8, 1), end: berlinDate(12, 8, 2), value: .sleep),
                                       events: events, spans: spans, now: now)
         suite.expect(quiet.began == nil && quiet.ended == nil && quiet.blockers.isEmpty && quiet.display.isEmpty,
@@ -145,7 +160,7 @@ extension PowerManagementTests {
                          strings.showDarkWake, strings.laneState, strings.lanePower, strings.laneBlocked,
                          strings.powerAC, strings.powerBattery, strings.powerUPS, strings.powerUnknown,
                          strings.inspectorEmpty, strings.whyAwake, strings.nothingBlocked, strings.keptDisplay,
-                         strings.stillHeld, strings.totalsDay, strings.totalsWeek, strings.wakeReasons, strings.noData,
+                         strings.stillHeld, strings.longRunning, strings.longRunningHint, strings.totalsDay, strings.totalsWeek, strings.wakeReasons, strings.noData,
                          strings.showHistory, strings.clearHistory, strings.clearTitle, strings.clearMessage,
                          strings.clearButton, strings.cancel]
             suite.expect(texts.allSatisfy { !$0.isEmpty } && Set(texts).count == texts.count,
@@ -153,7 +168,9 @@ extension PowerManagementTests {
             let formats = [strings.beganFormat, strings.endedFormat, strings.heldFormat, strings.awakeFormat,
                            strings.asleepFormat]
             suite.expect(formats.allSatisfy { String(format: $0, "X7").contains("X7") }
-                         && [strings.darkWakesFormat, strings.wakesFormat].allSatisfy { String(format: $0, 7).contains("7") },
+                         && [strings.darkWakesFormat, strings.wakesFormat].allSatisfy { String(format: $0, 7).contains("7") }
+                         && String(format: strings.heldSinceFormat, "X7", "Y8").contains("X7")
+                         && String(format: strings.heldSinceFormat, "X7", "Y8").contains("Y8"),
                          "the window's formats take their value")
             suite.expect(!texts.contains { $0.contains("'") }, "the window's texts use typographic apostrophes")
         }

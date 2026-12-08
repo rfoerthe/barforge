@@ -13,6 +13,9 @@ enum PMHistory {
     static let weekDays = 7
     /// An event this close to the edge of an interval explains it.
     static let reasonTolerance: TimeInterval = 3
+    /// An assertion held this long keeps the Mac awake day after day: on its
+    /// own it is the answer to "why didn't it sleep?".
+    static let longRunning: TimeInterval = 86_400
 
     // MARK: Days
 
@@ -120,10 +123,14 @@ enum PMHistory {
 
     // MARK: Inspector
 
-    /// An assertion held during the interval, and for how much of it.
+    /// An assertion held during the interval, for how much of it, and for how
+    /// long in all (until now if it is still held).
     struct Held: Equatable {
         let span: PMAssertionSpan
         let overlap: TimeInterval
+        let total: TimeInterval
+
+        var isLongRunning: Bool { total >= PMHistory.longRunning }
     }
 
     struct Inspection: Equatable {
@@ -131,8 +138,9 @@ enum PMHistory {
         /// Why it began and why it ended, when an event at its edge says so.
         let began: String?
         let ended: String?
-        /// What kept the Mac from sleeping, longest first: the answer to
-        /// "why didn't it sleep?".
+        /// What kept the Mac from sleeping: those held for more than a day
+        /// first, longest first, then by how long they overlapped. The answer
+        /// to "why didn't it sleep?".
         let blockers: [Held]
         /// What kept only the display on.
         let display: [Held]
@@ -151,16 +159,20 @@ enum PMHistory {
         var blockers: [Held] = []
         var display: [Held] = []
         for span in spans {
-            let overlap = min(span.end ?? now, interval.end).timeIntervalSince(max(span.start, interval.start))
+            let end = span.end ?? now
+            let overlap = min(end, interval.end).timeIntervalSince(max(span.start, interval.start))
             guard overlap > 0 else { continue }
+            let held = Held(span: span, overlap: overlap, total: end.timeIntervalSince(span.start))
             switch PMBlockerClassifier.impact(ofType: span.type) {
-            case .preventsSleep: blockers.append(Held(span: span, overlap: overlap))
-            case .keepsDisplayOn: display.append(Held(span: span, overlap: overlap))
+            case .preventsSleep: blockers.append(held)
+            case .keepsDisplayOn: display.append(held)
             case .transient, .normal: break
             }
         }
         let order: (Held, Held) -> Bool = {
-            $0.overlap != $1.overlap ? $0.overlap > $1.overlap : $0.span.start < $1.span.start
+            if $0.isLongRunning != $1.isLongRunning { return $0.isLongRunning }
+            if $0.isLongRunning, $0.total != $1.total { return $0.total > $1.total }
+            return $0.overlap != $1.overlap ? $0.overlap > $1.overlap : $0.span.start < $1.span.start
         }
         return Inspection(interval: interval, began: reason(at: interval.start), ended: reason(at: interval.end),
                           blockers: blockers.sorted(by: order), display: display.sorted(by: order))

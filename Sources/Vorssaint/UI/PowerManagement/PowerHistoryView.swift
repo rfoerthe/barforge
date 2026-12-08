@@ -543,22 +543,41 @@ struct PowerHistoryInspector: View {
         }
         .accessibilityElement(children: .combine)
         if [.active, .locked, .displayOff].contains(interval.value) {
-            section(strings.whyAwake, inspection.blockers, empty: strings.nothingBlocked)
+            section(strings.whyAwake, inspection.blockers, empty: strings.nothingBlocked,
+                    interval: interval, warnsLongRunning: true)
         }
         if !inspection.display.isEmpty {
-            section(strings.keptDisplay, inspection.display, empty: nil)
+            section(strings.keptDisplay, inspection.display, empty: nil, interval: interval, warnsLongRunning: false)
         }
     }
 
-    @ViewBuilder private func section(_ title: String, _ held: [PMHistory.Held], empty: String?) -> some View {
+    @ViewBuilder private func section(_ title: String, _ held: [PMHistory.Held], empty: String?,
+                                      interval: PMInterval<PMState>, warnsLongRunning: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.headline)
             if held.isEmpty, let empty {
                 Text(empty).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
+            // A blocker held for days is the answer before any other: say so.
+            if warnsLongRunning, held.contains(where: \.isLongRunning) {
+                Label(strings.longRunningHint, systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout)
+                    .foregroundStyle(PanelMetricColor.orange(for: scheme))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             ForEach(held, id: \.span.logID) { item in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.span.process).font(.callout.weight(.medium))
+                    HStack(spacing: 6) {
+                        Text(item.span.process).font(.callout.weight(.medium))
+                        if item.isLongRunning {
+                            Text(strings.longRunning)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(PanelMetricColor.orange(for: scheme))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(Capsule().fill(PanelMetricColor.orange(for: scheme).opacity(0.16)))
+                        }
+                    }
                     if !item.span.name.isEmpty {
                         Text(item.span.name)
                             .font(.caption)
@@ -570,6 +589,10 @@ struct PowerHistoryInspector: View {
                     Text(detail(item))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
+                    Text(since(item, interval: interval))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(item.isLongRunning ? AnyShapeStyle(PanelMetricColor.orange(for: scheme))
+                                                            : AnyShapeStyle(.secondary))
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -581,6 +604,16 @@ struct PowerHistoryInspector: View {
                      String(format: strings.heldFormat, PMFormat.duration(item.overlap, panel))]
         if item.span.end == nil { parts.append(strings.stillHeld) }
         return parts.joined(separator: " · ")
+    }
+
+    /// "Held since 10:52 (26 min)", with the date when it began on another
+    /// day than the stretch.
+    private func since(_ item: PMHistory.Held, interval: PMInterval<PMState>) -> String {
+        let sameDay = Calendar.current.isDate(item.span.start, inSameDayAs: interval.start)
+        let style = sameDay ? Date.FormatStyle(locale: locale).hour().minute()
+            : Date.FormatStyle(locale: locale).weekday(.abbreviated).day().month(.abbreviated).hour().minute()
+        return String(format: strings.heldSinceFormat, item.span.start.formatted(style),
+                      PMFormat.duration(item.total, panel))
     }
 
     private func times(_ interval: PMInterval<PMState>) -> String {

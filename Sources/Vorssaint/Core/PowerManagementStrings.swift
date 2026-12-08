@@ -373,6 +373,11 @@ struct PowerHistoryStrings: Equatable {
     /// `%@`: a duration.
     let heldFormat: String
     let stillHeld: String
+    /// `%1$@`: when the assertion began, `%2$@`: how long it is held in all.
+    let heldSinceFormat: String
+    /// Badge of an assertion held for more than a day.
+    let longRunning: String
+    let longRunningHint: String
     let totalsDay: String
     let totalsWeek: String
     /// `%@`: a duration.
@@ -437,6 +442,9 @@ extension PowerHistoryStrings {
         keptDisplay: "Kept the display on",
         heldFormat: "%@ of this time",
         stillHeld: "still held",
+        heldSinceFormat: "Held since %1$@ (%2$@)",
+        longRunning: "For days",
+        longRunningHint: "Held for more than a day. On its own, this keeps the Mac from sleeping.",
         totalsDay: "This day",
         totalsWeek: "These 7 days",
         awakeFormat: "Awake %@",
@@ -476,6 +484,9 @@ extension PowerHistoryStrings {
         keptDisplay: "Hielt das Display an",
         heldFormat: "%@ dieser Zeit",
         stillHeld: "noch aktiv",
+        heldSinceFormat: "Aktiv seit %1$@ (%2$@)",
+        longRunning: "Seit Tagen",
+        longRunningHint: "Seit mehr als einem Tag aktiv. Das allein hält den Mac wach.",
         totalsDay: "Dieser Tag",
         totalsWeek: "Diese 7 Tage",
         awakeFormat: "Wach: %@",
