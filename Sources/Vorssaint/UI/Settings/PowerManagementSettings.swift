@@ -3,11 +3,12 @@
 
 import SwiftUI
 
-/// Settings page of Power Management. For now only the recording switch;
-/// the history and blocker options follow with the recorder.
+/// Settings page of Power Management: the recording switch, and a note when
+/// the system log cannot be read.
 struct PowerManagementSettings: View {
     @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.powerManagementEnabled) private var enabled = false
+    @ObservedObject private var service = PowerManagementService.shared
 
     private var strings: PowerManagementFeatureStrings { FeatureStrings.powerManagement(l10n.language) }
 
@@ -30,6 +31,13 @@ struct PowerManagementSettings: View {
                                 PowerManagementService.shared.syncWithPreferences()
                             }
                     }
+                }
+                if service.isActive, service.logFormatUnknown {
+                    Label(FeatureStrings.powerManagementPanel(l10n.language).logFormatUnknown,
+                          systemImage: "exclamationmark.triangle")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Text(strings.betaNote)
                     .font(.caption)

@@ -2,7 +2,7 @@
 
 As of 08 Dec 2026 · Target: the next feature release after Barforge 1.1.0 (Swift 6.2, macOS 26)
 
-> **Status (08 Dec 2026):** M0, M1 and M2 are done on the branch `claude/power-management-feature-999c16`.
+> **Status (08 Dec 2026):** M0 to M3 are done on the branch `claude/power-management-feature-999c16`.
 > - M0: the shared SQLite wrapper, the catalog entry, the Settings page with the recording switch, strings in all
 >   15 languages and the `power-management` test suite.
 > - M1: the live blocker list in the menu panel with a summary line, "Show all" for short tasks and normal behavior,
@@ -22,9 +22,30 @@ As of 08 Dec 2026 · Target: the next feature release after Barforge 1.1.0 (Swif
 >   - The battery charge is written when it moved by 5 points, reached 100 % or the source changed.
 >   - The decisions sit in `PMRecording` (pure, tested); the timeline is replayed from the latest anchor (`appStart`,
 >     `appStop`, `boot`, `shutdown`) before the range asked for.
-> - Not yet checked by hand in the running app: the Feature Hub, the Settings page, the panel section and a recorded
->   day in the database (the system reads the recorder uses were checked live).
-> - Next: M3 (log import).
+> - M3: `PMLogParser` reads `pmset -g log` (27,195 lines of a real week in 0.5 s, all but the trailing listing
+>   understood), `PMMerge` keeps a moment seen by both sources once with the log's reason, and
+>   `PowerHistoryStore.importLog` stores events and assertion spans. `PowerLogImporter` runs 20 s after the recording
+>   starts, 2 min after a full wake and at least daily (checked with the heartbeat), never on battery below 10 %; the
+>   `pmset` run sits on its own queue so the recorder's rows do not wait. A real import put the last 7 days into the
+>   database at once (171 spans, 150 events). Settings show a note when the format could not be read. Deviations and
+>   findings, all deliberate:
+>   - Incremental by replacement: everything from the last imported line on is deleted and rebuilt. Every span can be
+>     rebuilt from the log (a closing line carries the duration), so no row is matched by hand.
+>   - `PID … Summary` lines list, every 15 minutes while awake, the assertions held **in that interval** with their
+>     age, not only those still held. A span known only from summaries ends at its last report when it is missing from
+>     the latest round.
+>   - Assertions without a name exist (`runningboardd`); they are read with an empty name.
+>   - Spans are kept only for types that keep the Mac or its display awake, from **60 s** (not 30 s: the address
+>     book holds one for exactly 30 s every hour), and spans of one holder that overlap or nearly touch become one
+>     (audio opens one assertion per playback context). About 170 spans a week remain.
+>   - The log lets the state lane know the display and sleep without a heartbeat: only the recorder's own silence
+>     makes a stretch unknown. Spans still open from before the current boot end at the boot.
+>   - Not used yet: `Summary-` lines (the "Blocked" lane, M5) and `Wake Requests` (the inspector, M5).
+>   - Not verified: the `Start`, `Shutdown` and `Restart` lines, as no restart happened within the log window. They
+>     count as unknown lines; restarts come from `kern.boottime` (M2).
+> - Not yet checked by hand in the running app: the Feature Hub, the Settings page, the panel section, a recorded
+>   day and the import in the running app (the reads and the import were checked live in a probe).
+> - Next: M4 (timeline strip in the panel).
 
 ## 1. Goal and scope
 

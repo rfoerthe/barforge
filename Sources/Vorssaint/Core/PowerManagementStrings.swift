@@ -203,6 +203,8 @@ struct PowerManagementPanelStrings {
     let unitHour: String
     let unitDay: String
     let lessThanMinute: String
+    /// Settings: the system log could not be read in this macOS version.
+    let logFormatUnknown: String
 }
 
 extension FeatureStrings {
@@ -250,7 +252,8 @@ extension PowerManagementPanelStrings {
         unitMinute: "min",
         unitHour: "h",
         unitDay: "d",
-        lessThanMinute: "<1 min"
+        lessThanMinute: "<1 min",
+        logFormatUnknown: "The system’s power log could not be read on this macOS version. The history shows only what Barforge recorded itself; DarkWake and the time before Barforge started are missing."
     )
 
     static let de = PowerManagementPanelStrings(
@@ -288,6 +291,7 @@ extension PowerManagementPanelStrings {
         unitMinute: "min",
         unitHour: "h",
         unitDay: "T",
-        lessThanMinute: "<1 min"
+        lessThanMinute: "<1 min",
+        logFormatUnknown: "Das Energieprotokoll des Systems ließ sich in dieser macOS-Version nicht lesen. Der Verlauf zeigt nur, was Barforge selbst aufgezeichnet hat; DarkWake und die Zeit vor dem Start von Barforge fehlen."
     )
 }

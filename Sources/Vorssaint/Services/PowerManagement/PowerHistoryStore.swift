@@ -110,14 +110,18 @@ final class PowerHistoryStore {
 
     func append(_ events: [PMEvent]) throws {
         guard !events.isEmpty else { return }
-        try connection.transaction {
-            let statement = try connection.prepare(
-                "INSERT INTO events (at_ms, kind, detail, source) VALUES (?1, ?2, ?3, ?4)")
-            for event in events {
-                try statement.bind([.int(Self.milliseconds(event.at)), .text(event.kind.rawValue),
-                                    event.detail.map { .text($0) } ?? .null, .text(event.source.rawValue)])
-                while try statement.step() {}
-            }
+        try connection.transaction { try insert(events) }
+    }
+
+    /// Inside a transaction the caller holds.
+    private func insert(_ events: [PMEvent]) throws {
+        guard !events.isEmpty else { return }
+        let statement = try connection.prepare(
+            "INSERT INTO events (at_ms, kind, detail, source) VALUES (?1, ?2, ?3, ?4)")
+        for event in events {
+            try statement.bind([.int(Self.milliseconds(event.at)), .text(event.kind.rawValue),
+                                event.detail.map { .text($0) } ?? .null, .text(event.source.rawValue)])
+            while try statement.step() {}
         }
     }
 
@@ -185,6 +189,92 @@ final class PowerHistoryStore {
 
     func count() throws -> Int {
         try connection.integer("SELECT count(*) FROM events") ?? 0
+    }
+
+    // MARK: Log import
+
+    /// `meta` key: the time stamp (ms) of the last line imported from the log.
+    static let logImportedToKey = "logImportedTo"
+    /// `meta` key: "unknown" while the log's format could not be read.
+    static let logFormatKey = "logFormat"
+
+    struct LogImport: Equatable {
+        var events = 0
+        var spans = 0
+        var reasons = 0
+        var formatRecognized = true
+    }
+
+    /// Stores what one read of the log yields. Everything from the last line
+    /// of the previous import on is replaced, so lines of the same second are
+    /// neither lost nor doubled: the log reaches back a week, and every span
+    /// can be rebuilt from it (a closing line carries the duration, a held
+    /// assertion is repeated with its age every 15 minutes).
+    @discardableResult
+    func importLog(_ parse: PMLogParse) throws -> LogImport {
+        guard parse.formatRecognized else {
+            try setMeta(Self.logFormatKey, "unknown")
+            return LogImport(formatRecognized: false)
+        }
+        var summary = LogImport()
+        try connection.transaction {
+            try setMeta(Self.logFormatKey, nil)
+            let cutoff = try meta(Self.logImportedToKey).flatMap { Int($0) } ?? Int.min
+            try connection.run("DELETE FROM events WHERE source = ?1 AND at_ms >= ?2",
+                               [.text(PMEventSource.log.rawValue), .int(cutoff)])
+            let log = parse.events.filter { Self.milliseconds($0.at) >= cutoff }
+            var own: [PMEvent] = []
+            if let first = log.map(\.at).min(), let last = log.map(\.at).max() {
+                own = try events("""
+                    SELECT at_ms, kind, detail, source FROM events
+                    WHERE source = ?1 AND at_ms BETWEEN ?2 AND ?3 ORDER BY at_ms, id
+                    """, [.text(PMEventSource.recorder.rawValue),
+                          .int(Self.milliseconds(first.addingTimeInterval(-PMMerge.tolerance))),
+                          .int(Self.milliseconds(last.addingTimeInterval(PMMerge.tolerance)))])
+            }
+            let merged = PMMerge.merge(log: log, recorder: own)
+            try insert(merged.insert)
+            for reason in merged.reasons {
+                try connection.run("""
+                    UPDATE events SET detail = ?1
+                    WHERE source = ?2 AND kind = ?3 AND at_ms = ?4 AND detail IS NULL
+                    """, [.text(reason.detail), .text(PMEventSource.recorder.rawValue),
+                          .text(reason.event.kind.rawValue), .int(Self.milliseconds(reason.event.at))])
+            }
+            summary.events = merged.insert.count
+            summary.reasons = merged.reasons.count
+
+            try connection.run("DELETE FROM assertion_spans WHERE end_ms IS NULL OR end_ms >= ?1", [.int(cutoff)])
+            let spanStatement = try connection.prepare("""
+                INSERT OR IGNORE INTO assertion_spans
+                    (start_ms, end_ms, pid, process, type, name, on_behalf_pid, log_id)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7)
+                """)
+            for span in parse.spans where span.end.map({ Self.milliseconds($0) >= cutoff }) ?? true {
+                try spanStatement.bind([.int(Self.milliseconds(span.start)), .optional(span.end.map(Self.milliseconds)),
+                                 .optional(span.pid.map(Int.init)), .text(span.process), .text(span.type),
+                                 .text(span.name), .text(span.logID)])
+                while try spanStatement.step() {}
+                summary.spans += 1
+            }
+            if let last = parse.lastLineAt {
+                try setMeta(Self.logImportedToKey, String(Self.milliseconds(last)))
+            }
+        }
+        return summary
+    }
+
+    /// The spans that overlap `[from, to)`, longest first.
+    func spans(from: Date, to: Date) throws -> [PMAssertionSpan] {
+        try connection.query("""
+            SELECT start_ms, end_ms, pid, process, type, name, log_id FROM assertion_spans
+            WHERE start_ms < ?2 AND (end_ms IS NULL OR end_ms > ?1)
+            ORDER BY COALESCE(end_ms, ?2) - start_ms DESC, start_ms
+            """, [.int(Self.milliseconds(from)), .int(Self.milliseconds(to))]) { row in
+            PMAssertionSpan(start: Self.date(row.int(0)), end: row.optionalInt(1).map(Self.date),
+                            pid: row.optionalInt(2).map { Int32(truncatingIfNeeded: $0) }, process: row.text(3),
+                            type: row.text(4), name: row.optionalText(5) ?? "", logID: row.optionalText(6) ?? "")
+        }
     }
 
     // MARK: Meta

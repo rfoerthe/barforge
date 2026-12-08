@@ -459,6 +459,8 @@ if (( TEST )); then
         Sources/Vorssaint/Core/PowerManagement/PMEvent.swift
         Sources/Vorssaint/Core/PowerManagement/PMTimeline.swift
         Sources/Vorssaint/Core/PowerManagement/PMRecording.swift
+        Sources/Vorssaint/Core/PowerManagement/PMLogParser.swift
+        Sources/Vorssaint/Core/PowerManagement/PMMerge.swift
         Sources/Vorssaint/Core/TimeTrackingStrings+ChineseSimplified.swift
         Sources/Vorssaint/Core/TimeTrackingStrings+ChineseTraditionalHK.swift
         Sources/Vorssaint/Core/TimeTrackingStrings+ChineseTraditionalTW.swift

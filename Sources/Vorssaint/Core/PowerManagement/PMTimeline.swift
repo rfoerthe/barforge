@@ -43,14 +43,14 @@ enum PMTimeline {
         }
         for event in sorted where event.at < end {
             if let silent = replay.silenceStart(before: event.at) {
-                replay.known = false
+                replay.fellSilent()
                 mark(silent)
             }
             replay.apply(event)
             mark(event.at)
         }
         if let silent = replay.silenceStart(before: end) {
-            replay.known = false
+            replay.fellSilent()
             mark(silent)
         }
         return Lanes(states: states.finish(from: from, to: end), power: power.finish(from: from, to: end))
@@ -74,14 +74,16 @@ enum PMTimeline {
         enum System { case on, sleep, darkWake }
 
         var known = false
-        /// Barforge is recording (between `appStart` and `appStop`): a row
-        /// from it after a silence means it hung and is back.
+        /// Barforge is recording (between `appStart` and `appStop`, and not
+        /// silent): only then does silence mean anything, and a row from it
+        /// after a silence means it hung and is back.
         var recording = false
         var off = false
         var system = System.on
         var displayOn = true
         var locked = false
         var power: PMPowerSourceKind?
+        /// The last row from the recorder.
         var lastSeen: Date?
 
         var state: PMState {
@@ -97,11 +99,17 @@ enum PMTimeline {
         var powerValue: PMPowerSourceKind? { off || !known ? nil : power }
 
         /// Where unknown begins, if Barforge fell silent while the Mac was
-        /// awake. Asleep or in DarkWake, apps do not run, so silence is normal.
+        /// awake. Asleep or in DarkWake, apps do not run, so silence is normal;
+        /// what only the log knows has no heartbeat to miss.
         func silenceStart(before time: Date) -> Date? {
-            guard known, !off, system == .on, let lastSeen,
+            guard recording, known, !off, system == .on, let lastSeen,
                   time.timeIntervalSince(lastSeen) > PMTimeline.maxSilence else { return nil }
             return lastSeen.addingTimeInterval(PMTimeline.heartbeatInterval)
+        }
+
+        mutating func fellSilent() {
+            known = false
+            recording = false
         }
 
         mutating func apply(_ event: PMEvent) {
@@ -132,12 +140,22 @@ enum PMTimeline {
             case .unlock: locked = false
             case .powerSource: power = PMPowerReading(detail: event.detail)?.source ?? power
             }
-            if event.source == .log, [.sleep, .wake, .darkWake].contains(event.kind) { known = true }
-            if event.source == .recorder, recording, event.kind != .shutdown { known = true }
-            // `willPowerOff` also comes for a logout, and a shutdown can be
-            // cancelled: Barforge still beating or waking means it was not off.
-            if event.source == .recorder, [.heartbeat, .wake].contains(event.kind) { off = false }
-            lastSeen = event.at
+            switch event.source {
+            case .log:
+                // The log sees sleep, wake and the display whether Barforge
+                // runs or not; the display turning on means the Mac is awake.
+                if [.sleep, .wake, .darkWake, .displayOn, .displayOff].contains(event.kind) { known = true }
+                if event.kind == .displayOn { system = .on }
+            case .recorder:
+                if ![.appStop, .shutdown, .boot].contains(event.kind) {
+                    recording = true
+                    known = true
+                }
+                // `willPowerOff` also comes for a logout, and a shutdown can
+                // be cancelled: Barforge still beating or waking means it was not off.
+                if [.heartbeat, .wake].contains(event.kind) { off = false }
+                lastSeen = event.at
+            }
         }
     }
 

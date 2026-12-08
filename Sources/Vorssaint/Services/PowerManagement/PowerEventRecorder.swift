@@ -35,6 +35,9 @@ final class PowerEventRecorder {
     private var powerSource: CFRunLoopSource?
     private var lastPrune = Date.distantPast
     private(set) var isRunning = false
+    /// After a full wake, and with every heartbeat (main thread).
+    var onWake: (() -> Void)?
+    var onHeartbeat: (() -> Void)?
 
     /// `write` runs a body on the history's queue later; `writeNow` runs it
     /// there and waits (for the last row before the app ends).
@@ -98,6 +101,7 @@ final class PowerEventRecorder {
             recorder.record(.wake)
             // The power source may have changed while asleep.
             recorder.recordChanges()
+            recorder.onWake?()
         }
         observe(workspace, NSWorkspace.screensDidSleepNotification) { $0.displayOn = false; $0.recordChanges() }
         observe(workspace, NSWorkspace.screensDidWakeNotification) { $0.displayOn = true; $0.recordChanges() }
@@ -160,6 +164,7 @@ final class PowerEventRecorder {
             try store.heartbeat(at: now)
             if prune { try store.prune(before: PMTimeline.retentionCutoff(now: now)) }
         }
+        onHeartbeat?()
     }
 
     // MARK: Reading
@@ -183,7 +188,7 @@ final class PowerEventRecorder {
     }
 
     /// When the Mac started up (`kern.boottime`).
-    private static func bootTime() -> Date? {
+    static func bootTime() -> Date? {
         var boot = timeval()
         var size = MemoryLayout<timeval>.stride
         guard sysctlbyname("kern.boottime", &boot, &size, nil, 0) == 0, boot.tv_sec > 0 else { return nil }

@@ -7,8 +7,9 @@ import Foundation
 /// and shows what keeps it from sleeping.
 ///
 /// With the recording switch on, `PowerEventRecorder` writes the power
-/// history into `PowerHistoryStore`; every database access runs on one serial
-/// queue. The blocker list (`SleepBlockerMonitor`) needs no switch: it reads
+/// history into `PowerHistoryStore`, and `PowerLogImporter` adds what the
+/// system log knows (DarkWake, wake reasons, who held which assertion, the
+/// week before). Every database access runs on one serial queue. The blocker list (`SleepBlockerMonitor`) needs no switch: it reads
 /// only while the panel shows it. See docs/POWER-MANAGEMENT-PLAN.md.
 final class PowerManagementService: ObservableObject {
     static let shared = PowerManagementService()
@@ -17,11 +18,19 @@ final class PowerManagementService: ObservableObject {
     @Published private(set) var isActive = false
     /// Why the history cannot be written or read, if it cannot.
     @Published private(set) var fault: String?
+    /// The last read of the system log understood none of it.
+    @Published private(set) var logFormatUnknown = false
 
     private let queue = DispatchQueue(label: "PowerManagement.History", qos: .utility)
     /// Only touched on `queue`.
     private var store: PowerHistoryStore?
     private var recorder: PowerEventRecorder?
+    /// The `pmset -g log` run itself, kept off `queue` so the recorder's rows
+    /// do not wait a second for it.
+    private let logQueue = DispatchQueue(label: "PowerManagement.LogImport", qos: .utility)
+    private var lastLogImport: Date?
+    private var importingLog = false
+    private var scheduledImport: DispatchWorkItem?
 
     private init() {}
 
@@ -74,16 +83,59 @@ final class PowerManagementService: ObservableObject {
             writeNow: { [weak self] body in
                 self?.queue.sync { self?.perform(body) }
             })
+        recorder.onWake = { [weak self] in self?.scheduleLogImport(after: PowerLogImporter.wakeDelay) }
+        recorder.onHeartbeat = { [weak self] in self?.importLogIfDue() }
         self.recorder = recorder
         recorder.start()
+        scheduleLogImport(after: PowerLogImporter.launchDelay)
     }
 
     private func deactivate() {
+        scheduledImport?.cancel()
+        scheduledImport = nil
+        lastLogImport = nil
+        logFormatUnknown = false
         recorder?.stop()
         recorder = nil
         queue.sync { store = nil }
         isActive = false
         fault = nil
+    }
+
+    // MARK: Log import
+
+    private func scheduleLogImport(after delay: TimeInterval) {
+        scheduledImport?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.importLogIfDue(force: true) }
+        scheduledImport = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    /// Reads the system log when it is due (`force`: now), unless a read is
+    /// running or the battery is nearly empty.
+    func importLogIfDue(force: Bool = false) {
+        guard isActive, !importingLog else { return }
+        if !force, let last = lastLogImport, Date().timeIntervalSince(last) < PowerLogImporter.interval { return }
+        if PowerLogImporter.batteryTooLow(SystemInfo.batterySnapshot()) { return }
+        importingLog = true
+        let boot = PowerEventRecorder.bootTime()
+        logQueue.async { [weak self] in
+            let now = Date()
+            let parse = PowerLogImporter.read(now: now, bootTime: boot)
+            self?.queue.async {
+                var recognized: Bool?
+                if let parse {
+                    self?.perform { store in recognized = try store.importLog(parse).formatRecognized }
+                }
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.importingLog = false
+                    guard self.isActive else { return }
+                    self.lastLogImport = now
+                    if let recognized, self.logFormatUnknown == recognized { self.logFormatUnknown = !recognized }
+                }
+            }
+        }
     }
 
     /// The open store, opening it if needed. Without `createIfMissing` a
