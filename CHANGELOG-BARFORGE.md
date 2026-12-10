@@ -18,6 +18,7 @@ CHANGELOG.md.
 
 ### Fixed
 - Sleep & Wake no longer shows sleep as blocked over stretches when the Mac slept anyway, in the Blocked lane and in the text under the pointer. Where no data was recorded, a blocker is still shown, as the only hint at what the Mac did. The Sleep History window lists apps that kept the display on only for stretches when the Mac was awake.
+- The sleep history no longer shows hours of No Data while Barforge was running and the Mac stayed awake without anything changing, for example with the display off overnight. Such stretches now show the Mac's actual state. History recorded before this fix keeps its gaps.
 
 ## [1.1.0-beta.3] - 2026-12-08
 

@@ -30,7 +30,7 @@ enum PMTimeline {
         guard from < end else { return Lanes(states: [], power: []) }
         // A clock set back leaves events out of order: replay them by time,
         // keeping the recorded order among equal times.
-        let sorted = events.enumerated()
+        let sorted = expandingHeartbeats(events).enumerated()
             .sorted { $0.element.at != $1.element.at ? $0.element.at < $1.element.at : $0.offset < $1.offset }
             .map(\.element)
 
@@ -54,6 +54,22 @@ enum PMTimeline {
             mark(silent)
         }
         return Lanes(states: states.finish(from: from, to: end), power: power.finish(from: from, to: end))
+    }
+
+    /// The events with every run of heartbeats spelled out again as one beat
+    /// per interval, so the replay sees Barforge alive all through the run
+    /// and not just at its last beat.
+    static func expandingHeartbeats(_ events: [PMEvent]) -> [PMEvent] {
+        events.flatMap { event -> [PMEvent] in
+            guard var since = event.beatingSince else { return [event] }
+            // No run reaches further back than the history is kept.
+            since = max(since, event.at.addingTimeInterval(-Double(keepDays + 1) * 86_400))
+            let beats = Int(event.at.timeIntervalSince(since) / heartbeatInterval)
+            return (0 ... beats).compactMap { index -> PMEvent? in
+                let at = since.addingTimeInterval(Double(index) * heartbeatInterval)
+                return at < event.at ? PMEvent(at: at, kind: .heartbeat) : nil
+            } + [event]
+        }
     }
 
     /// The local day around `date`: 23 or 25 hours on the days the clock changes.

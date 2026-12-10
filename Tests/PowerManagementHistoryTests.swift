@@ -93,6 +93,27 @@ extension PowerManagementTests {
         suite.expect(same(states([e(0, .appStart), e(5, .sleep)], 0, 600), [(0, 5, .active), (5, 600, .sleep)]),
                      "silence while asleep is normal")
 
+        // A run of heartbeats in one row: Barforge was alive all along.
+        let run = [e(0, .appStart), e(1, .displayOff), PMEvent.heartbeat(at: t(600), since: t(3))]
+        suite.expect(same(states(run, 0, 600), [(0, 1, .active), (1, 600, .displayOff)]),
+                     "a run of heartbeats kept in one row is no silence")
+        suite.expect(same(states(run + [e(300, .displayOn, nil, .log)], 0, 600),
+                          [(0, 1, .active), (1, 300, .displayOff), (300, 600, .active)]),
+                     "a log event inside a run of heartbeats is no sign of silence before it")
+        suite.expect(same(states(run, 0, 700, now: 700), [(0, 1, .active), (1, 605, .displayOff), (605, 700, .unknown)]),
+                     "silence after the last beat of a run still becomes unknown")
+        suite.expect(same(states([e(0, .appStart), e(1, .displayOff), e(600, .heartbeat)], 0, 600),
+                          [(0, 1, .active), (1, 6, .displayOff), (6, 600, .unknown)]),
+                     "an old heartbeat row without its run start still reads as silence")
+        suite.expect(PMEvent.heartbeat(at: t(600), since: t(3)).beatingSince == t(3)
+                     && e(600, .heartbeat).beatingSince == nil
+                     && PMEvent.heartbeat(at: t(3), since: t(3)).beatingSince == nil
+                     && e(600, .lock, "123").beatingSince == nil,
+                     "only a heartbeat row knows when its run began, and only a run that lasted")
+        suite.expect(PMTimeline.expandingHeartbeats([PMEvent.heartbeat(at: t(12), since: t(0))]).map(\.at)
+                     == [t(0), t(5), t(10), t(12)],
+                     "a run is spelled out as one beat per interval up to its last beat")
+
         // Quit, shut down, booted, started.
         let reboot = [e(0, .appStart), e(10, .shutdown), e(10, .appStop), e(30, .boot), e(32, .appStart)]
         suite.expect(same(states(reboot, 0, 40), [(0, 10, .active), (10, 30, .off), (30, 32, .unknown),
@@ -243,8 +264,8 @@ extension PowerManagementTests {
             try store.append([e(0, .appStart), e(0, .powerSource, "ac 80")])
             try store.heartbeat(at: t(5))
             try store.heartbeat(at: t(10))
-            suite.expect(try store.count() == 3 && store.lastEvent() == e(10, .heartbeat),
-                         "a heartbeat after a heartbeat moves it")
+            suite.expect(try store.count() == 3 && store.lastEvent() == PMEvent.heartbeat(at: t(10), since: t(5)),
+                         "a heartbeat after a heartbeat moves it and keeps when the run began")
             try store.append(e(12, .lock))
             try store.heartbeat(at: t(15))
             suite.expect(try store.count() == 5, "a heartbeat after another event is a new row")
@@ -258,6 +279,32 @@ extension PowerManagementTests {
             suite.expect(try reopened.count() == 5, "the history survives reopening")
             try reopened.clear()
             suite.expect(try reopened.count() == 0, "the history can be cleared")
+        }
+
+        withStore(suite, "heartbeat runs") { store, _ in
+            try store.append([e(0, .appStart), e(1, .displayOff)])
+            for minute in stride(from: 5.0, through: 600, by: 5) { try store.heartbeat(at: t(minute)) }
+            suite.expect(try store.count() == 3 && store.lastEvent() == PMEvent.heartbeat(at: t(600), since: t(5)),
+                         "hours of heartbeats share one row")
+            let lanes = PMTimeline.lanes(try store.events(from: t(0), to: t(600)), from: t(0), to: t(600), now: t(600))
+            suite.expect(same(lanes.states, [(0, 1, .active), (1, 600, .displayOff)]),
+                         "hours of heartbeats in one row keep the state known")
+            let early = PMTimeline.lanes(try store.events(from: t(0), to: t(300)), from: t(0), to: t(300), now: t(600))
+            suite.expect(same(early.states, [(0, 1, .active), (1, 300, .displayOff)]),
+                         "a range that ends inside a run of heartbeats reads the run")
+
+            try store.heartbeat(at: t(620))
+            suite.expect(try store.count() == 4 && store.lastEvent() == PMEvent.heartbeat(at: t(620), since: t(620)),
+                         "a heartbeat after a hang begins a new run")
+            try store.heartbeat(at: t(610))
+            suite.expect(try store.count() == 5, "a heartbeat before the last one (clock set back) begins a new run")
+        }
+
+        withStore(suite, "old heartbeat rows") { store, _ in
+            try store.append([e(0, .appStart), e(5, .heartbeat)])
+            try store.heartbeat(at: t(10))
+            suite.expect(try store.count() == 2 && store.lastEvent() == PMEvent.heartbeat(at: t(10), since: t(5)),
+                         "a row without its run start begins the run at its own beat when it moves")
         }
 
         withStore(suite, "anchors") { store, _ in

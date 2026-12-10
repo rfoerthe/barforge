@@ -127,20 +127,26 @@ final class PowerHistoryStore {
 
     func append(_ event: PMEvent) throws { try append([event]) }
 
-    /// Notes that the recorder is still running. Only the last sign of life
-    /// matters, so a heartbeat right after another one moves it instead of
-    /// adding a row.
+    /// Notes that the recorder is still running. Beats without a gap share
+    /// one row: a heartbeat right after another one moves it and keeps when
+    /// the run began, so the timeline still knows Barforge was alive all
+    /// along. After a gap longer than `PMTimeline.maxSilence` (a hang, or a
+    /// clock set back) a new run begins, and the gap stays visible.
     func heartbeat(at time: Date) throws {
+        let now = Self.milliseconds(time)
         try connection.transaction {
-            let last = try connection.query("SELECT id, kind FROM events ORDER BY id DESC LIMIT 1") {
-                ($0.int(0), $0.text(1))
+            let last = try connection.query("SELECT id, kind, at_ms, detail FROM events ORDER BY id DESC LIMIT 1") {
+                (id: $0.int(0), kind: $0.text(1), at: $0.int(2), since: $0.optionalText(3))
             }.first
-            if let last, last.1 == PMEventKind.heartbeat.rawValue {
-                try connection.run("UPDATE events SET at_ms = ?1 WHERE id = ?2",
-                                   [.int(Self.milliseconds(time)), .int(last.0)])
+            let maxSilence = Int(PMTimeline.maxSilence * 1000)
+            if let last, last.kind == PMEventKind.heartbeat.rawValue, now >= last.at, now - last.at <= maxSilence {
+                // A row from before runs were kept began its run at its own beat.
+                let since = last.since.flatMap { Int($0) } ?? last.at
+                try connection.run("UPDATE events SET at_ms = ?1, detail = ?2 WHERE id = ?3",
+                                   [.int(now), .text(String(since)), .int(last.id)])
             } else {
-                try connection.run("INSERT INTO events (at_ms, kind, detail, source) VALUES (?1, ?2, NULL, ?3)",
-                                   [.int(Self.milliseconds(time)), .text(PMEventKind.heartbeat.rawValue),
+                try connection.run("INSERT INTO events (at_ms, kind, detail, source) VALUES (?1, ?2, ?3, ?4)",
+                                   [.int(now), .text(PMEventKind.heartbeat.rawValue), .text(String(now)),
                                     .text(PMEventSource.recorder.rawValue)])
             }
         }
@@ -152,13 +158,14 @@ final class PowerHistoryStore {
     }
 
     /// What `PMTimeline.lanes` needs for `[from, to)`: the events from the
-    /// latest anchor at or before `from` (or from the beginning) up to `to`.
+    /// latest anchor at or before `from` (or from the beginning) up to `to`,
+    /// and a run of heartbeats that began before `to` and beats on after it.
     func events(from: Date, to: Date) throws -> [PMEvent] {
         let anchors = PMEvent.anchorKinds.map { "'\($0.rawValue)'" }.sorted().joined(separator: ", ")
         return try events("""
             SELECT at_ms, kind, detail, source FROM events
             WHERE at_ms >= COALESCE((SELECT MAX(at_ms) FROM events WHERE at_ms <= ?1 AND kind IN (\(anchors))), 0)
-              AND at_ms < ?2
+              AND (at_ms < ?2 OR (kind = '\(PMEventKind.heartbeat.rawValue)' AND CAST(detail AS INTEGER) < ?2))
             ORDER BY at_ms, id
             """, [.int(Self.milliseconds(from)), .int(Self.milliseconds(to))])
     }
