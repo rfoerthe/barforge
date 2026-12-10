@@ -78,6 +78,7 @@ extension PowerHistoryStrings {
         endedFormat: "Конец: %@",
         whyAwake: "Почему он не уснул?",
         nothingBlocked: "Ничто не мешало сну: Mac использовался или простаивал недостаточно долго.",
+        mayHaveKeptAwake: "Что могло мешать сну",
         keptDisplay: "Держали дисплей включённым",
         heldFormat: "%@ из этого времени",
         stillHeld: "всё ещё активно",

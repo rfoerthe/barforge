@@ -156,7 +156,8 @@ enum PMHistory {
     }
 
     /// What the inspector shows for `interval`. Spans still held run until
-    /// `now`. Blockers and held displays only while the Mac was awake.
+    /// `now`. Blockers only while the Mac was awake or nothing is known,
+    /// held displays only while it was awake.
     static func inspect(_ interval: PMInterval<PMState>, events: [PMEvent], spans: [PMAssertionSpan],
                         now: Date) -> Inspection {
         func reason(at time: Date) -> String? {
@@ -168,16 +169,17 @@ enum PMHistory {
         }
         var blockers: [Held] = []
         var display: [Held] = []
-        // Asleep, in a DarkWake, off or without data, a held assertion does
-        // not explain the stretch: the Mac was not kept awake.
-        for span in spans where interval.value.isAwake {
+        // Asleep, in a DarkWake or off, a held assertion does not explain the
+        // stretch: the Mac was not kept awake. Without data a blocker is the
+        // only hint, as on the Blocked lane; a held display says nothing.
+        for span in spans where interval.value.canBeBlocked {
             let end = span.end ?? now
             let overlap = min(end, interval.end).timeIntervalSince(max(span.start, interval.start))
             guard overlap > 0 else { continue }
             let held = Held(span: span, overlap: overlap, total: end.timeIntervalSince(span.start))
             switch PMBlockerClassifier.impact(ofType: span.type) {
             case .preventsSleep: blockers.append(held)
-            case .keepsDisplayOn: display.append(held)
+            case .keepsDisplayOn: if interval.value.isAwake { display.append(held) }
             case .transient, .normal: break
             }
         }

@@ -78,6 +78,7 @@ extension PowerHistoryStrings {
         endedFormat: "結束：%@",
         whyAwake: "為甚麼沒有進入睡眠？",
         nothingBlocked: "沒有任何項目令它保持喚醒：它正在使用中，或閒置時間不足以進入睡眠。",
+        mayHaveKeptAwake: "可能令它保持喚醒的項目",
         keptDisplay: "曾令顯示器保持開啟",
         heldFormat: "佔此時段 %@",
         stillHeld: "仍在保持",

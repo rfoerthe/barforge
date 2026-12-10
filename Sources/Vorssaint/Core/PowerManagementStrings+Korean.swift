@@ -78,6 +78,7 @@ extension PowerHistoryStrings {
         endedFormat: "종료: %@",
         whyAwake: "왜 잠자기하지 않았나요?",
         nothingBlocked: "깨어 있게 한 항목이 없습니다. 사용 중이었거나 잠자기할 만큼 오래 유휴 상태가 아니었습니다.",
+        mayHaveKeptAwake: "깨어 있게 했을 수 있는 항목",
         keptDisplay: "디스플레이를 켜 두었음",
         heldFormat: "이 시간 중 %@",
         stillHeld: "아직 유지 중",

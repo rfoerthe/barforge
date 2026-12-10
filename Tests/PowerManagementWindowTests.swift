@@ -148,12 +148,16 @@ extension PowerManagementTests {
                      && !PMHistory.Held(span: days, overlap: 1, total: PMHistory.longRunning - 1).isLongRunning,
                      "a day held is long-running")
 
-        for state in [PMState.sleep, .darkWake, .off, .unknown] {
+        for state in [PMState.sleep, .darkWake, .off] {
             let asleep = PMHistory.inspect(PMInterval(start: start, end: end, value: state), events: events,
                                            spans: spans, now: now)
             suite.expect(asleep.blockers.isEmpty && asleep.display.isEmpty && asleep.began == "EC.LidOpen",
                          "a stretch the Mac was not awake for names no blockers and no held display (\(state))")
         }
+        let unknown = PMHistory.inspect(PMInterval(start: start, end: end, value: .unknown), events: events,
+                                        spans: spans, now: now)
+        suite.expect(unknown.blockers.map(\.span.logID) == ["long", "held", "short"] && unknown.display.isEmpty,
+                     "a stretch without data names its blockers, as the Blocked lane shows them, but no held display")
 
         let day = DateInterval(start: berlinDate(12, 8, 0), end: berlinDate(12, 9, 0))
         suite.expect(PMHistory.hoverDate(start, in: day, loadedAt: now) == start
@@ -177,7 +181,8 @@ extension PowerManagementTests {
             let texts = [strings.windowTitle, strings.day, strings.week, strings.today, strings.previous, strings.next,
                          strings.showDarkWake, strings.laneState, strings.lanePower, strings.laneBlocked,
                          strings.powerAC, strings.powerBattery, strings.powerUPS, strings.powerUnknown,
-                         strings.inspectorEmpty, strings.whyAwake, strings.nothingBlocked, strings.keptDisplay,
+                         strings.inspectorEmpty, strings.whyAwake, strings.nothingBlocked, strings.mayHaveKeptAwake,
+                         strings.keptDisplay,
                          strings.stillHeld, strings.longRunning, strings.longRunningHint, strings.totalsDay, strings.totalsWeek, strings.wakeReasons, strings.noData,
                          strings.showHistory, strings.clearHistory, strings.clearTitle, strings.clearMessage,
                          strings.clearButton, strings.cancel]

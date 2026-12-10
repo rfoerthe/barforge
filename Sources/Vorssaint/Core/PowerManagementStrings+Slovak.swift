@@ -78,6 +78,7 @@ extension PowerHistoryStrings {
         endedFormat: "Koniec: %@",
         whyAwake: "Prečo nezaspal?",
         nothingBlocked: "Nič mu nebránilo v spánku: používal sa alebo nebol dosť dlho nečinný.",
+        mayHaveKeptAwake: "Čo mu mohlo brániť v spánku",
         keptDisplay: "Udržiavali displej zapnutý",
         heldFormat: "%@ z tohto času",
         stillHeld: "stále aktívne",

@@ -78,6 +78,7 @@ extension PowerHistoryStrings {
         endedFormat: "終了：%@",
         whyAwake: "スリープしなかった理由は？",
         nothingBlocked: "スリープを妨げるものはありませんでした。使用中だったか、スリープするほど長くアイドル状態ではありませんでした。",
+        mayHaveKeptAwake: "スリープを妨げていた可能性があるもの",
         keptDisplay: "ディスプレイをオンにしていた",
         heldFormat: "この時間のうち %@",
         stillHeld: "現在も継続中",

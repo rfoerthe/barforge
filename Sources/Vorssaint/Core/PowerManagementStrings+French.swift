@@ -78,6 +78,7 @@ extension PowerHistoryStrings {
         endedFormat: "Fin\u{00A0}: %@",
         whyAwake: "Pourquoi n’est-il pas passé en veille\u{00A0}?",
         nothingBlocked: "Rien ne l’a gardé éveillé\u{00A0}: il était utilisé, ou pas inactif assez longtemps pour se mettre en veille.",
+        mayHaveKeptAwake: "Ce qui a pu le garder éveillé",
         keptDisplay: "A gardé l’écran allumé",
         heldFormat: "%@ de cette période",
         stillHeld: "toujours actif",
