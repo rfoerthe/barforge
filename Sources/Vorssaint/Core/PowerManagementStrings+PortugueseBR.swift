@@ -78,6 +78,7 @@ extension PowerHistoryStrings {
         endedFormat: "Fim: %@",
         whyAwake: "Por que não entrou em repouso?",
         nothingBlocked: "Nada o manteve ativo: estava em uso ou não ficou ocioso por tempo suficiente.",
+        mayHaveKeptAwake: "O que pode tê-lo mantido ativo",
         keptDisplay: "Manteve a tela ligada",
         heldFormat: "%@ deste período",
         stillHeld: "ainda ativo",

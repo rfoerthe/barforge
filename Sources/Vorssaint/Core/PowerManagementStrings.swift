@@ -373,6 +373,8 @@ struct PowerHistoryStrings: Equatable {
     let endedFormat: String
     let whyAwake: String
     let nothingBlocked: String
+    /// Above the blockers of a stretch without data.
+    let mayHaveKeptAwake: String
     let keptDisplay: String
     /// `%@`: a duration.
     let heldFormat: String
@@ -443,6 +445,7 @@ extension PowerHistoryStrings {
         endedFormat: "Ended: %@",
         whyAwake: "Why didn’t it sleep?",
         nothingBlocked: "Nothing kept it awake: it was in use, or not idle long enough to sleep.",
+        mayHaveKeptAwake: "What may have kept it awake",
         keptDisplay: "Kept the display on",
         heldFormat: "%@ of this time",
         stillHeld: "still held",
@@ -485,6 +488,7 @@ extension PowerHistoryStrings {
         endedFormat: "Endete: %@",
         whyAwake: "Warum hat er nicht geschlafen?",
         nothingBlocked: "Nichts hat ihn wach gehalten: Er wurde benutzt oder war nicht lange genug unbenutzt.",
+        mayHaveKeptAwake: "Was ihn wach gehalten haben könnte",
         keptDisplay: "Hielt das Display an",
         heldFormat: "%@ dieser Zeit",
         stillHeld: "noch aktiv",

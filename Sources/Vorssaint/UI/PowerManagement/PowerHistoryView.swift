@@ -557,6 +557,10 @@ struct PowerHistoryInspector: View {
         if interval.value.isAwake {
             section(strings.whyAwake, inspection.blockers, empty: strings.nothingBlocked,
                     interval: interval, warnsLongRunning: true)
+        } else if interval.value.canBeBlocked, !inspection.blockers.isEmpty {
+            // Without data the Blocked lane may still be filled: name what held it.
+            section(strings.mayHaveKeptAwake, inspection.blockers, empty: nil,
+                    interval: interval, warnsLongRunning: true)
         }
         if !inspection.display.isEmpty {
             section(strings.keptDisplay, inspection.display, empty: nil, interval: interval, warnsLongRunning: false)

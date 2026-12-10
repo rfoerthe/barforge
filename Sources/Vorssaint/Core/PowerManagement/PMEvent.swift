@@ -9,7 +9,9 @@ enum PMEventKind: String, CaseIterable {
     case appStart
     /// Barforge stopped recording (quit, or the feature turned off).
     case appStop
-    /// Barforge is still recording; only the latest one is kept.
+    /// Barforge is still recording. Beats without a gap share one row:
+    /// `detail` holds when that run began (ms since 1970), `at` its latest
+    /// beat. Rows written before runs were kept have no `detail`.
     case heartbeat
     /// The Mac started up (from `kern.boottime`).
     case boot
@@ -45,6 +47,19 @@ struct PMEvent: Equatable {
         self.kind = kind
         self.detail = detail
         self.source = source
+    }
+
+    /// A heartbeat row for the run of beats from `since` to `at`.
+    static func heartbeat(at: Date, since: Date) -> PMEvent {
+        PMEvent(at: at, kind: .heartbeat, detail: String(Int64((since.timeIntervalSince1970 * 1000).rounded())))
+    }
+
+    /// For a heartbeat, when its run of beats began; `nil` for a single beat
+    /// or a row written before runs were kept.
+    var beatingSince: Date? {
+        guard kind == .heartbeat, let detail, let ms = Int64(detail) else { return nil }
+        let since = Date(timeIntervalSince1970: Double(ms) / 1000)
+        return since < at ? since : nil
     }
 
     /// The events that reset everything before them; reading a range starts

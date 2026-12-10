@@ -78,6 +78,7 @@ extension PowerHistoryStrings {
         endedFormat: "Bitiş: %@",
         whyAwake: "Neden uyumadı?",
         nothingBlocked: "Onu hiçbir şey uyanık tutmadı: kullanılıyordu ya da uyuyacak kadar uzun süre boşta kalmadı.",
+        mayHaveKeptAwake: "Onu uyanık tutmuş olabilecekler",
         keptDisplay: "Ekranı açık tutanlar",
         heldFormat: "Bu sürenin %@ kadarı",
         stillHeld: "hâlâ etkin",
