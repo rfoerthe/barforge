@@ -80,7 +80,7 @@ enum PMHistory {
     // MARK: Totals
 
     struct ReasonCount: Equatable {
-        let reason: String
+        let reason: PMReasonGroup
         let count: Int
     }
 
@@ -99,19 +99,19 @@ enum PMHistory {
 
     /// Time per state, DarkWakes and wakes with their most frequent reasons,
     /// for the events inside `range`. A DarkWake seen by the log and by
-    /// nobody else counts once; repeated reasons are grouped.
+    /// nobody else counts once; reasons are grouped by what they mean.
     static func stats(states: [PMInterval<PMState>], events: [PMEvent], range: DateInterval,
                       topReasons: Int = 3) -> Stats {
         var stats = Stats()
         for interval in clip(states, to: range) { stats.totals[interval.value, default: 0] += interval.duration }
-        var reasons: [String: Int] = [:]
+        var reasons: [PMReasonGroup: Int] = [:]
         for event in events where range.contains(event.at) && event.at < range.end {
             switch event.kind {
             case .darkWake: stats.darkWakes += 1
             case .wake: stats.wakes += 1
             default: continue
             }
-            if let detail = event.detail { reasons[reasonGroup(detail), default: 0] += 1 }
+            if let detail = event.detail { reasons[PMReasonGroup(detail), default: 0] += 1 }
         }
         stats.wakeReasons = reasons
             .map { ReasonCount(reason: $0.key, count: $0.value) }
@@ -121,9 +121,10 @@ enum PMHistory {
         return stats
     }
 
-    /// "smc.sysState.Wake(0x70070000) wifibt SMC.OutboxNotEmpty …" →
-    /// "smc.sysState.Wake wifibt": the register values and the long tail of
-    /// driver names differ from wake to wake, the start says what woke it.
+    /// A reason whose meaning is not known: "smc.sysState.Wake(0x70070000)
+    /// wifibt SMC.OutboxNotEmpty …" → "smc.sysState.Wake wifibt": the register
+    /// values and the long tail of driver names differ from wake to wake, the
+    /// start says what woke it.
     static func reasonGroup(_ detail: String) -> String {
         let cleaned = detail.replacingOccurrences(of: #"\(0x[0-9A-Fa-f]+\)"#, with: "", options: .regularExpression)
         let words = cleaned.split(separator: " ").prefix(2)

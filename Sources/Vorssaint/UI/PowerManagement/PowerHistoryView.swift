@@ -14,6 +14,7 @@ struct PowerHistoryView: View {
 
     private var strings: PowerHistoryStrings { FeatureStrings.powerHistory(l10n.language) }
     private var panel: PowerManagementPanelStrings { FeatureStrings.powerManagementPanel(l10n.language) }
+    private var reasons: PowerReasonStrings { FeatureStrings.powerReasons(l10n.language) }
     private var locale: Locale { l10n.language.formattingLocale() }
 
     var body: some View {
@@ -28,13 +29,13 @@ struct PowerHistoryView: View {
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
                 PowerHistoryTotals(stats: model.stats, title: model.mode == .day ? strings.totalsDay : strings.totalsWeek,
-                                   strings: strings, panel: panel)
+                                   strings: strings, panel: panel, reasons: reasons)
             }
             .padding(18)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             Divider()
-            PowerHistoryInspector(inspection: model.inspection, strings: strings, panel: panel, locale: locale,
-                                  now: model.loadedAt)
+            PowerHistoryInspector(inspection: model.inspection, strings: strings, panel: panel, reasons: reasons,
+                                  locale: locale, now: model.loadedAt)
                 .frame(width: 300)
         }
         .frame(minWidth: 860, minHeight: 520)
@@ -457,6 +458,7 @@ struct PowerHistoryTotals: View {
     let title: String
     let strings: PowerHistoryStrings
     let panel: PowerManagementPanelStrings
+    let reasons: PowerReasonStrings
 
     @Environment(\.colorScheme) private var scheme
 
@@ -488,10 +490,11 @@ struct PowerHistoryTotals: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(strings.wakeReasons).font(.callout.weight(.semibold))
                     ForEach(stats.wakeReasons, id: \.reason) { reason in
-                        Text("\(reason.count)× \(reason.reason)")
+                        Text("\(reason.count)× \(reasons.label(reason.reason))")
                             .font(.callout.monospacedDigit())
                             .lineLimit(1)
                             .truncationMode(.tail)
+                            .help(help(reason.reason))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -499,6 +502,11 @@ struct PowerHistoryTotals: View {
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.quaternary.opacity(0.35)))
+    }
+
+    private func help(_ group: PMReasonGroup) -> String {
+        guard case let .known(reason) = group else { return "" }
+        return reasons.help(reason) ?? ""
     }
 }
 
@@ -510,6 +518,7 @@ struct PowerHistoryInspector: View {
     let inspection: PMHistory.Inspection?
     let strings: PowerHistoryStrings
     let panel: PowerManagementPanelStrings
+    let reasons: PowerReasonStrings
     let locale: Locale
     let now: Date
 
@@ -546,12 +555,8 @@ struct PowerHistoryInspector: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let began = inspection.began {
-                Text(String(format: strings.beganFormat, began)).font(.callout).fixedSize(horizontal: false, vertical: true)
-            }
-            if let ended = inspection.ended {
-                Text(String(format: strings.endedFormat, ended)).font(.callout).fixedSize(horizontal: false, vertical: true)
-            }
+            if let began = inspection.began { reason(began, format: strings.beganFormat) }
+            if let ended = inspection.ended { reason(ended, format: strings.endedFormat) }
         }
         .accessibilityElement(children: .combine)
         if interval.value.isAwake {
@@ -565,6 +570,27 @@ struct PowerHistoryInspector: View {
         if !inspection.display.isEmpty {
             section(strings.keptDisplay, inspection.display, empty: nil, interval: interval, warnsLongRunning: false)
         }
+    }
+
+    /// The reason in words, what it means if nobody sees it, and the raw
+    /// text of the power log below, small, for whoever wants to look it up.
+    @ViewBuilder private func reason(_ detail: String, format: String) -> some View {
+        let known = PMReason.classify(detail)
+        VStack(alignment: .leading, spacing: 1) {
+            Text(String(format: format, reasons.label(of: detail)))
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+            if known != nil {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.top, 2)
+        .help(known.flatMap(reasons.help) ?? "")
     }
 
     @ViewBuilder private func section(_ title: String, _ held: [PMHistory.Held], empty: String?,

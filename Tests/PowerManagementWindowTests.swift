@@ -9,6 +9,7 @@ extension PowerManagementTests {
         historyDays(suite)
         historyDarkWake(suite)
         historyStats(suite)
+        historyReasons(suite)
         historyInspector(suite)
         historyStrings(suite)
     }
@@ -93,10 +94,15 @@ extension PowerManagementTests {
                      "asleep includes DarkWake, awake includes locked and display off")
         suite.expect(stats.darkWakes == 3 && stats.wakes == 1,
                      "DarkWakes and wakes inside the day count, the edges of the next day do not")
-        suite.expect(stats.wakeReasons == [PMHistory.ReasonCount(reason: "smc.sysState.Wake wifibt", count: 2),
-                                           PMHistory.ReasonCount(reason: "EC.LidOpen", count: 1),
-                                           PMHistory.ReasonCount(reason: "rtc/Maintenance", count: 1)],
-                     "wake reasons are grouped without register values, most frequent first")
+        suite.expect(stats.wakeReasons == [PMHistory.ReasonCount(reason: .known(.network), count: 2),
+                                           PMHistory.ReasonCount(reason: .known(.maintenance), count: 1),
+                                           PMHistory.ReasonCount(reason: .known(.lidOpened), count: 1)],
+                     "wake reasons are grouped by what they mean, most frequent first")
+        let unknown = [PMEvent(at: berlinDate(12, 8, 3), kind: .darkWake, detail: "XYZ.Wake(0x1) foo bar", source: .log),
+                       PMEvent(at: berlinDate(12, 8, 4), kind: .darkWake, detail: "XYZ.Wake(0x2) foo baz", source: .log)]
+        suite.expect(PMHistory.stats(states: [], events: unknown, range: day).wakeReasons
+                     == [PMHistory.ReasonCount(reason: .other("XYZ.Wake foo"), count: 2)],
+                     "a reason whose meaning is not known is grouped by its start, without register values")
         suite.expect(PMHistory.stats(states: states, events: events, range: day, topReasons: 1).wakeReasons.count == 1,
                      "only the most frequent reasons are kept")
         suite.expect(PMHistory.reasonGroup("smc.sysState.Wake(0x70070000) wifibt SMC.OutboxNotEmpty")
@@ -105,6 +111,54 @@ extension PowerManagementTests {
                      "a reason keeps what woke the Mac and drops the details")
         suite.expect(PMHistory.stats(states: [], events: [], range: day) == PMHistory.Stats(),
                      "an empty day has empty totals")
+    }
+
+    private static func historyReasons(_ suite: TestSuite) {
+        // Lines of a real power log: the reasons as the parser keeps them.
+        let cases: [(String, PMReason?)] = [
+            ("NUB.SPMI0Sw3IRQ nub-spmi0.0x02 rtc/Maintenance", .maintenance),
+            ("NUB.SPMI0Sw3IRQ nub-spmi0.0x02 nub-spmi-a0.0x0B rtc/Maintenance", .maintenance),
+            ("NUB.SPMI0Sw3IRQ nub-spmi0.0x02 rtc/SleepService", .backgroundTask),
+            ("smc.sysState.Wake(0x70070000) wifibt SMC.OutboxNotEmpty centauri-beta/", .network),
+            ("smc.sysState.Wake wifibt SMC.OutboxNotEmpty centauri-alpha E_TKO_TCP_DATA ARPT/", .network),
+            ("smc.sysState.Wake wifibt SMC.OutboxNotEmpty centauri-alpha E_TKO_SEQ_NUM_INVALID ARPT/", .network),
+            ("smc.sysState.Wake wifibt SMC.OutboxNotEmpty centauri-alpha E_TKO_TCP_DATA ARPT/Notification", .notification),
+            ("smc.sysState.Wake USB2_wake SMC.OutboxNotEmpty nub-spmi-a0.0x0B/", .usb),
+            ("smc.sysState.Wake USB2_wake SMC.OutboxNotEmpty nub-spmi-a0.0x0B/HID Activity", .input),
+            ("smc.sysState.Wake USB2_wake SMC.OutboxNotEmpty nub-spmi-a0.0x0B/UserActivity Assertion", .input),
+            ("smc.sysState.Wake USB-C_plug SMC.OutboxNotEmpty nub-spmi-a0.0x0B/Notification", .powerSource),
+            ("MTP.DOCK.CHANNELS.AP0.IRQ RTP.keyboard/UserActivity Assertion", .input),
+            ("HID Activity", .input),
+            ("UserActivity Assertion", .input),
+            ("Notification", .notification),
+            ("EC.LidOpen", .lidOpened),
+            ("rtc/Alarm", .scheduled),
+            ("Idle Sleep", .idle),
+            ("Clamshell Sleep", .lidClosed),
+            ("Maintenance Sleep", .backToSleep),
+            ("Sleep Service Back to Sleep", .backToSleep),
+            ("Notification Wake Back to Sleep", .backToSleep),
+            ("Software Sleep pid=180", .requested),
+            ("Power Button Sleep", .powerButton),
+            ("Low Power Sleep", .lowBattery),
+            ("Thermal Emergency Sleep", .thermal),
+            ("XYZ.Wake foo", nil),
+        ]
+        for (detail, expected) in cases {
+            suite.expect(PMReason.classify(detail) == expected, "\(detail) means \(expected.map(\.rawValue) ?? "nothing known")")
+        }
+        suite.expect(PowerReasonStrings.de.label(of: "NUB.SPMI0Sw3IRQ nub-spmi0.0x02 rtc/Maintenance") == "Wartung (Power Nap)"
+                     && PowerReasonStrings.de.label(of: "XYZ.Wake foo") == "XYZ.Wake foo",
+                     "a known reason is named in words, an unknown one keeps its raw text")
+        for language in AppLanguage.allCases {
+            let strings = FeatureStrings.powerReasons(language)
+            let labels = PMReason.allCases.map(strings.label)
+            let helps = PMReason.allCases.compactMap(strings.help)
+            suite.expect(labels.allSatisfy { !$0.isEmpty } && Set(labels).count == labels.count
+                         && helps.count == 5 && helps.allSatisfy { !$0.isEmpty }
+                         && !(labels + helps).contains { $0.contains("'") },
+                         "every reason has its own words in \(language), and the unseen wakes explain themselves")
+        }
     }
 
     private static func historyInspector(_ suite: TestSuite) {
