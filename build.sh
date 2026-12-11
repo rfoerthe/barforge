@@ -466,6 +466,7 @@ if (( TEST )); then
         Sources/Vorssaint/Core/PowerManagementStrings+Spanish.swift
         Sources/Vorssaint/Core/PowerManagementStrings+Turkish.swift
         Sources/Vorssaint/Core/PowerManagementStrings+Ukrainian.swift
+        Sources/Vorssaint/Core/PowerManagementStrings+Reasons.swift
         Sources/Vorssaint/Core/PowerManagement/PMAssertion.swift
         Sources/Vorssaint/Core/PowerManagement/PMPmsetSettings.swift
         Sources/Vorssaint/Core/PowerManagement/PMBlockerClassifier.swift
@@ -476,6 +477,7 @@ if (( TEST )); then
         Sources/Vorssaint/Core/PowerManagement/PMMerge.swift
         Sources/Vorssaint/Core/PowerManagement/PMStrip.swift
         Sources/Vorssaint/Core/PowerManagement/PMHistory.swift
+        Sources/Vorssaint/Core/PowerManagement/PMReason.swift
         Sources/Vorssaint/Core/TimeTrackingStrings+ChineseSimplified.swift
         Sources/Vorssaint/Core/TimeTrackingStrings+ChineseTraditionalHK.swift
         Sources/Vorssaint/Core/TimeTrackingStrings+ChineseTraditionalTW.swift
