@@ -37,6 +37,8 @@ struct MetricsTests {
                 PointerInputFeatureTests.run(suite)
                 EventTapLifetimeTests.run(suite)
                 EventTapInstallationTests.run(suite)
+                MainThreadGateTests.run(suite)
+                MainHandledTapTests.run(suite)
                 MouseNavigationTapTransitionContract.MouseNavigationService.transitionChecks(suite)
                 MouseSpacesGestureTapTests.run(suite)
                 SmoothScrollRoutingTests.run(suite)
@@ -59,7 +61,10 @@ struct MetricsTests {
             ("power-management", { PowerManagementTests.run(suite) }),
             ("fork-build", { ForkBuildTests.run(suite) }),
             ("feedback", { FeedbackIssueLinkTests.run(suite) }),
-            ("preferences", { PreferencesFeatureTests.run(suite) }),
+            ("preferences", {
+                PreferencesFeatureTests.run(suite)
+                DefaultsChangeObserverTests.run(suite)
+            }),
             ("app-management", {
                 AppManagementFeatureTests.run(suite)
                 DiskImageHomebrewTests.run(suite)
@@ -94,6 +99,7 @@ struct MetricsTests {
                 AirPlayIdleContract.run(suite)
                 MixerInputVolumeContract.run(suite)
                 MixerPercentKeyTests.run(suite)
+                MixerLimiterIdleTests.run(suite)
                 MixerFeatureTests.run(suite)
             }),
             ("audio-priority", { AudioPriorityTests.run(suite) }),
@@ -156,6 +162,7 @@ struct MetricsTests {
                 UtilitiesFeatureTests.run(suite)
                 TextSnippetExpansionTests.run(suite)
                 QuickTogglesAlertTests.run(suite)
+                MenuPanelHoldContract.run(suite)
                 QuickTogglesQuitAllTests.run(suite)
                 QuitAppsRuntimeTests.run(suite)
                 PortManagerRefreshTests.run(suite)

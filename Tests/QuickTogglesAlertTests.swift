@@ -36,12 +36,18 @@ enum QuickTogglesAlertTests {
         mutating func activate(ignoringOtherApps: Bool) { activations += 1 }
     }
     static var NSApp = Application()
+    final class PanelInteractionState {
+        static let shared = PanelInteractionState()
+        var isPresentingPopoverModal = false
+    }
     final class Alert: AppKit.NSAlert {
         static var latest: Alert?
         static var response = NSApplication.ModalResponse.alertSecondButtonReturn
         var modalLevels: [NSWindow.Level] = []
+        var heldPanel = false
         override func runModal() -> NSApplication.ModalResponse {
             Self.latest = self
+            heldPanel = PanelInteractionState.shared.isPresentingPopoverModal
             layout()
             for name in [NSWindow.didBecomeKeyNotification, NSApplication.didBecomeActiveNotification] {
                 window.level = .modalPanel
@@ -59,6 +65,7 @@ enum QuickTogglesAlertTests {
         AppKit.NSApp.setActivationPolicy(.prohibited)
         defer {
             Alert.latest = nil
+            PanelInteractionState.shared.isPresentingPopoverModal = false
             NSApp = Application()
             AppKit.NSApp.setActivationPolicy(policy)
         }
@@ -80,8 +87,18 @@ enum QuickTogglesAlertTests {
                    "only the primary confirmation allows emptying, never Cancel or an aborted dialog")
             suite.expect(alert.buttons.map(\.keyEquivalent) == ["\r", "\u{1b}"],
                    "Return confirms the alert and Escape cancels it")
+            suite.expect(alert.heldPanel && !PanelInteractionState.shared.isPresentingPopoverModal,
+                   "the menu panel waits behind the Trash confirmation and is released once it answers")
             drainMainQueue()
         }
+        Alert.latest = nil
+        Alert.response = .alertSecondButtonReturn
+        PanelInteractionState.shared.isPresentingPopoverModal = true
+        Host().emptyTrash()
+        suite.expect(PanelInteractionState.shared.isPresentingPopoverModal,
+               "a hold another confirmation already had outlives the Trash confirmation")
+        PanelInteractionState.shared.isPresentingPopoverModal = false
+        Alert.latest?.window.close()
         for unavailable in [true, false] {
             Alert.latest = nil
             let host = Host()
