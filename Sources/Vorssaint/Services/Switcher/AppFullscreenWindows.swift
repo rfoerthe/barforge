@@ -9,6 +9,10 @@ import Foundation
 /// Upstream keeps these in the Dynamic Island's NotchAppFullscreen, which
 /// Barforge does not ship.
 enum AppFullscreenWindows {
+    /// macOS raises a display-spanning overlay at this layer for active drags;
+    /// it belongs to the drag session rather than an exclusive full-screen app.
+    static let draggingLayer = Int(CGWindowLevelForKey(.draggingWindow))
+
     struct WindowInfo: Equatable {
         let number: CGWindowID
         let ownerPID: pid_t
