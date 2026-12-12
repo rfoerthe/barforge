@@ -169,6 +169,24 @@ enum PointerOnDisplayContract {
     }
 
     static func run(_ suite: TestSuite) {
+        let fullscreen = Bridge.Topology(displays: [
+            .init(displayID: 1, spaces: [10, 11], fullscreenSpaces: [11], currentSpace: 10),
+            .init(displayID: 2, spaces: [20, 21], fullscreenSpaces: [21], currentSpace: 21)
+        ])
+        suite.expect(!fullscreen.isFullscreen(on: 1, separateSpaces: true)
+                     && fullscreen.isFullscreen(on: 2, separateSpaces: true),
+                     "full screen on another display does not count for this one")
+        suite.expect(fullscreen.isFullscreen(on: 1, separateSpaces: false),
+                     "a shared full-screen Space applies to every display")
+        suite.expect(!fullscreen.isFullscreen(on: 99, separateSpaces: true),
+                     "an unknown display is not mistaken for another display's full-screen Space")
+        let unknown = Bridge.Topology(displays: [
+            .init(displayID: nil, spaces: [10, 11], fullscreenSpaces: [11], currentSpace: 11)
+        ])
+        suite.expect(unknown.isFullscreen(on: 1, separateSpaces: false)
+                     && !unknown.isFullscreen(on: 1, separateSpaces: true),
+                     "a shared Space can omit its display UUID")
+
         // A display on the right of the primary and one stacked above it.
         // AppKit reports a display's top row at frame.maxY and its bottom row
         // just above frame.minY. The key window, and so `main`, stays on the

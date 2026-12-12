@@ -135,6 +135,16 @@ enum SpaceWindowBridge {
             let currentSpace: UInt64?
         }
 
+        /// Whether the Space showing on `displayID` is a native full-screen one.
+        /// With separate Spaces only that display counts; a shared Space applies
+        /// to every display, even one whose UUID is absent.
+        func isFullscreen(on displayID: CGDirectDisplayID, separateSpaces: Bool) -> Bool {
+            let candidates = separateSpaces ? displays.filter { $0.displayID == displayID } : displays
+            return candidates.contains { display in
+                display.currentSpace.map { display.fullscreenSpaces.contains($0) } == true
+            }
+        }
+
         /// Displays in order.
         let displays: [DisplayInfo]
         /// Space ids in left-to-right order, one row per display.
