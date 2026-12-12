@@ -12,6 +12,7 @@
 <p align="center">
   <a href="#install">Install</a> ·
   <a href="#everything-it-does">Features</a> ·
+  <a href="#barforge-and-vorssaint-compared">Compared to Vorssaint</a> ·
   <a href="#private-by-default">Privacy</a> ·
   <a href="CHANGELOG-BARFORGE.md">Barforge changelog</a> ·
   <a href="https://github.com/rfoerthe/barforge/issues">Issues</a>
@@ -148,6 +149,34 @@ Reorder or hide panel sections, choose a compact layout, and export settings to 
 - **Displays.** Control individual displays and brightness, with hardware control where supported, half or quarter steps for the brightness keys, optional extra dimming below a monitor's minimum, software dimming as a fallback, and the volume and mute of a monitor's built-in speakers. Give external monitors with distinct serial numbers a custom name in Energy settings to tell their sliders apart.
 - **Extra brightness.** Use a MacBook Pro XDR display's HDR headroom to go beyond its normal maximum brightness.
 - **Bluetooth on sleep.** Disconnect Bluetooth during sleep and restore it on wake only if Barforge turned it off.
+
+## Barforge and Vorssaint compared
+
+Barforge 1.1.0 is based on Vorssaint 3.4.6 and brings every feature of that release except those listed as only in Vorssaint. The table shows only the differences: every other feature in the list above works the same in both apps.
+
+| | Barforge | Vorssaint |
+| --- | :---: | :---: |
+| **Only in Barforge** | | |
+| Logitech MX Master 3, 3S and 4: buttons, gestures, thumb wheel, SmartShift, haptics | ✓ | — |
+| Time Tracking (beta), ported from Tagwerk | ✓ | — |
+| Sleep & Wake (beta) with 30 days of sleep history | ✓ | — |
+| Disk Analyzer | ✓ | — |
+| CPU apps list across all users, including root and system daemons | ✓ | — |
+| **Changed in Barforge** | | |
+| Speed test | Latency, download and upload in turn, with live bars | Original test |
+| Fans | Live RPM, read only | Fan Control (beta): manual speeds and temperature curves |
+| Privileged helper for fan control | — | ✓ |
+| **Only in Vorssaint** | | |
+| Dynamic Island: music, lyrics, notifications, calendar, timers, file tools | — | ✓ |
+| AI agents readout for Claude, Codex, OpenCode, GitHub Copilot and Cursor | — | ✓ |
+| Scratchpad and camera preview in the Dynamic Island | — | ✓ |
+| Now Playing item in the radial menu | — | ✓ |
+| **Platform** | | |
+| macOS | 26 Tahoe or newer | 14 Sonoma or newer |
+| Apple Silicon | ✓ | ✓ |
+| Homebrew cask | — | ✓ |
+| Updates from | [rfoerthe/barforge](https://github.com/rfoerthe/barforge/releases) | [vorssaint/vorssaint-utils](https://github.com/vorssaint/vorssaint-utils/releases) |
+| Bundle identifier | `de.foerther.barforge` | `com.vorssaint.utils` |
 
 ## Install
 
