@@ -14,16 +14,80 @@ release's entries from this file first, then the notes of the Vorssaint releases
 it brings: those after the previous release's base up to its own, read from
 CHANGELOG.md.
 
-## [Unreleased]
+## [1.1.0] - 2026-12-12
+
+Based on Vorssaint 3.4.6.
+
+### Added
+- Time Tracking (beta) records your working time automatically while your Mac is unlocked, ported from Tagwerk. A lock of 15 minutes or more is a break. You can pause, keep working away from the Mac for a meeting or call, set start and end of work, and record a free day. The menu panel and an optional menu bar icon show today's time against the target, the week's balance and a running time account. Reminders before a break or the maximum hours are due follow the German working time law, and those hints can be turned off.
+- The Records window lists every day with its balance and lets you correct breaks, work away from the Mac, start, end and absences, with undo. A week view shows each week like a calendar, where start and end can be dragged. Days export as Markdown, CSV or PDF, and Markdown imports again.
+- Settings → Time Tracking holds the working time rules, each valid from a date, plus the time account and its carry-over, and can take over the data from Tagwerk.
+- Sleep & Wake (beta) shows what keeps your Mac from sleeping right now: apps and the reasons they give, drivers, external disks and settings such as sleep being turned off. Quit an app that holds the Mac awake from the list. Short system tasks and normal behavior stay folded away behind Show all.
+- Turn on recording in Settings → Sleep & Wake to keep 30 days of sleep history. The panel shows the last 24 hours, with the times sleep was blocked. Click the strip or choose Show History… to open the Sleep History window, with a day and a week view, totals and the most frequent wake reasons. Wake and sleep reasons are named in plain words, such as Maintenance (Power Nap), Network or Bluetooth, Lid opened or Not in use, and the most frequent ones are counted by what they mean. Select a stretch to see why it began and ended, with the power log's raw text in small print, and which apps kept the Mac from sleeping. Those that have kept it awake for more than a day come first, since each of them alone stops it from sleeping. Barforge also reads the system's power log, so the history reaches back a week from the first day. Everything stays on your Mac, and Clear History… deletes it.
+- Mic Mute can restore the saved levels of every microphone it muted when a call app unmutes one. Turn it on in Settings → Quick panel. It starts off because an automatic gain change during a recording can also trigger it. Thanks to @Narangor.
+- Create documents in Finder with the included text, Office and iWork templates or your own files. Enable the Finder extension in System Settings to use the context menu. For iCloud Drive, add New File to the Finder toolbar. The extension carries Barforge's own identifiers, so it works next to an installed Vorssaint. Thanks to @hexwarrior6 and @buylife.
+- Copy text from screen has separate shortcuts for text and QR codes. Select an area to copy its text or the contents of a code, and open a web link from the confirmation. The QR shortcut defaults to ⌃⌥⌘R, since ⌃⌥⌘B pauses Time Tracking. Thanks to @vabhinavrao.
+- Record Mac audio, your microphone or both without recording the screen. If you quit while recording or the save folder is unavailable, you can recover the audio in Screen Recorder settings. Thanks to @fakepooh.
+- Drag a file from Command Bar search results into Finder to copy it with its original name, or into another app to attach it. Thanks to @Yeogibeom and @tevin-cole.
+- Open the Command Bar emoji grid with its own shortcut, navigate with the arrow keys and choose from three tile sizes. Barforge asks before using the macOS emoji picker's shortcut. Thanks to @iva-zhu.
+- The Command Bar calculator handles arithmetic with units, including rates such as `100 km / 2 h to km/h` and mixed measurements such as `5 ft 11 in in cm`. You can reuse the result in the next calculation. Thanks to @iva-zhu and @andy-kelly.
+- Add a description to a clipboard history item from its menu and find the item by it in clipboard history or the Command Bar, even after you copy it again. Thanks to @victorioustr.
+- Copy an image file in Finder, then open it in the Screenshot Editor from clipboard history. Thanks to @samanyudas.
+- Search the Features page by name or description to find a feature and open its settings.
+- Choose Install all during setup to select every feature your Mac supports. You can change individual selections before continuing. Thanks to @xandev641.
+- Press Shift while dragging to open the Shelf beside the pointer. Turn this on in Shelf settings. Thanks to @cvrpierre.
+- Name an external monitor in Energy → Displays to recognize it in brightness controls. This option appears for monitors your Mac can tell apart. Thanks to @Anest2009 and @asdafasgaed.
+- The volume mixer groups sources such as the iOS Simulator under "Other / System audio", which you can mute, adjust or send to another output. Thanks to @KushagraIndurkhya and @btopn.
+- Port Manager shows UDP ports that are waiting for traffic alongside listening TCP ports. Thanks to @bebricoOOOOOOf.
+- Keep Awake can keep an automatic session active through a brief charger interruption. Choose a delay of up to 60 seconds in the Power rule; the default is zero. Thanks to @ywu73 and @Backware.
 
 ### Changed
-- Time Tracking is marked as beta in the Features hub, like Sleep & Wake.
-- The Sleep History window names wake and sleep reasons in plain words, such as Maintenance (Power Nap), Network or Bluetooth, Lid opened or Not in use, instead of the power log's hardware codes. The most frequent wake reasons are counted by what they mean, so maintenance wakes and wakes for system background tasks no longer fall together. A tooltip explains the wakes that happen unseen, and the inspector still shows the raw text in small print below.
+- Barforge is based on Vorssaint 3.4.6 and brings the changes Vorssaint made since Barforge 1.0.7, listed here, except those for the Dynamic Island with its AI Agents and for Fan Control, which Barforge does not include.
+- Barforge starts without loading unused Shelf, display and Command Bar services. Active shortcuts and recovery for displays previously left off still work. Thanks to @iva-zhu.
+- Window move gestures and edge snapping share pointer events. Starting another drag or handing it to macOS with Option cancels a pending snap. Thanks to @iva-zhu.
+- Low disk space alerts repeat at most once every six hours per volume, with an earlier alert if free space drops below half the warning threshold. Thanks to @ywu73.
+- When several menu bar readings share one item, turn on “Click a metric to open its details” in Monitor settings to open a reading's details with a click. Click another to switch, or the same one again to close them. Otherwise a click opens the panel, so it stays within reach when the app icon is hidden. Thanks to @wiggly-sheets, @Memphizzz, @Valexander7 and @meng-zui.
+- The Uninstaller app picker shows how much disk space each app uses. Hover over a row for the last-opened date, or sort by name, size or last use. Thanks to @anthonyonazure.
+- Clipboard history cards open above the Dock with larger previews for links and colors. Click a card once to paste it into the previous app. Thanks to @muratozturkdev.
+- Clipboard history and window previews reuse thumbnails and free them when your Mac is low on memory. Thanks to @iva-zhu.
+- Window Layout shortcuts skip checking running apps when you have no saved window positions. A saved position stays tied to its original window even if macOS cannot tell when the app started. Thanks to @iva-zhu.
+- The window switcher follows the most recently focused window, even one that has just opened. Press Esc to cancel while it checks for new windows. Thanks to @LeLocTai.
+- Settings saved to the XDG file and exported backups are readable only by their owner. Use a destination that supports private files. Thanks to @whizzzkid.
+- The volume mixer uses less CPU while an app with an adjusted volume plays. Thanks to @yunusornek.
 
 ### Fixed
-- Sleep & Wake no longer shows sleep as blocked over stretches when the Mac slept anyway, in the Blocked lane and in the text under the pointer. Where no data was recorded, a blocker is still shown, as the only hint at what the Mac did. The Sleep History window lists apps that kept the display on only for stretches when the Mac was awake.
-- The sleep history no longer shows hours of No Data while Barforge was running and the Mac stayed awake without anything changing, for example with the display off overnight. Such stretches now show the Mac's actual state. History recorded before this fix keeps its gaps.
-- When you select a stretch without data in the Sleep History window, it now lists the apps that may have kept the Mac awake, matching the Blocked lane.
+- With finer volume steps on, the volume keys keep working on USB outputs that lack a compatible main volume control: macOS handles each press itself, still in fine steps. Thanks to @royhenengel and @Snrlx-Media.
+- Mic Mute keeps its observers for input controls that did not change, and rechecks mute immediately on device notifications. Thanks to @howardyu60211 and @hash00.
+- Cleaner keeps preferences, support files and caches it can match to audio plugins found in the standard plugin folders. It checks again before moving a selected item to the Trash. Thanks to @heisdanne and @imuhammadnadeem.
+- Clipboard history saves copied spreadsheet cells as text and preserves the tabs and line breaks supplied by the spreadsheet. Image and file copies keep their original types. Thanks to @ego1s1.
+- macOS handles app switching while an exclusive full-screen game covers the window switcher. Barforge resumes its shortcuts when the game leaves full screen. Thanks to @nh4ttruong.
+- If macOS pauses the window switcher's input filter, the switcher waits until it can dismiss the interrupted session before filtering keys and clicks again. Thanks to @GeezusChrotch.
+- Settings opens on Macs without a backlit keyboard and only offers keyboard light controls on supported hardware. Thanks to @13v13reddy.
+- Super Key waits for a Bluetooth keyboard after login or wake and checks its existing mappings before turning on. Thanks to @iva-zhu.
+- If macOS refuses to keep your Mac or display awake, Keep Awake turns off and releases any sleep protection it already requested. Thanks to @D4NH.
+- If macOS is slow to recognize a monitor's brightness controls after wake, Barforge tries again so the brightness keys keep working, also with monitors that lock their brightness controls in HDR. Brightness can control two identical monitors when their connection details identify one of them. Thanks to @Narangor and @davidmessem.
+- Monitor speaker volume limits still apply if you switch outputs or turn off speaker controls mid-adjustment. Barforge verifies the monitor's connection before unmuting, and the mixer shows mute only when the monitor confirms it. Thanks to @trenaryja.
+- Mic Mute checks even a small positive gain and warns when silence cannot be confirmed. Adjusting an input in the mixer during a pending restoration gives you control of all its channels, and microphones stay muted if a headset reconnects while another device appears. Thanks to @JosueM1109.
+- Dragging a playing app's volume through 100% in the mixer keeps its audio playing. Thanks to @Mahmutakin99.
+- The window switcher keeps its search field inside the panel and readable on light backgrounds, and skips the watermark overlay in Feishu and Lark. Thanks to @iva-zhu and @musaAmir.
+- Mouse Navigation and Quit Protection resume after macOS disables an input filter and the session becomes available again. Thanks to @iva-zhu.
+- Copy remains available on screenshot previews, and copying again after Save and Copy reuses the saved file. Automatic copying respects a newer clipboard item. Thanks to @kieled.
+- The screenshot editor allows Undo while typing a caption and asks before discarding one when it closes. Thanks to @iva-zhu.
+- Extra Brightness hides its overlay while the macOS screenshot picker is open so you can select the window underneath. Thanks to @morhaf-ko.
+- Shelf stays responsive while it looks up renamed files or waits for a slow drive, and a thumbnail update during a drag preserves the gesture. Thanks to @iva-zhu.
+- Switching media tools clears incompatible files. Each workspace keeps its own selection and trim range. Thanks to @xandev641.
+- Scroll while dragging to select text in Scratchpad. Thanks to @Bald-M.
+- Disk Image Installer prompts accept clicks and keyboard input while another app is in full screen. Thanks to @erdmee.
+- Camera Preview fits wide and portrait video inside the floating mirror. Thanks to @iva-zhu and @amithm7.
+- The Homebrew installed-package filter fits the menu panel with long labels and package counts. Thanks to @blakster and @andrewcdelaney.
+- Cleaner leaves caches and logs that only share a vendor with an installed audio plugin unchecked, and keeps a login item when it cannot confirm the executable is gone. Thanks to @heisdanne.
+- The keyboard and mouse buttons keep working in every app while Barforge is busy, such as right after the display wakes. Thanks to @GeezusChrotch and @nxbeeeel.
+- Barforge could stop responding for good when a setting was saved in the background at the wrong moment, such as while quitting with Super Key on. That can no longer happen. Thanks to @the1pratik.
+- With the Power rule on, a Keep Awake session set to stay on until you turn it off now ends when you unplug the Mac, including after Barforge restarts. Thanks to @yunusornek, @sjcorp, @Xander-AJ and @Nikhil-Nagendra.
+- Opening the menu bar panel over a full-screen app no longer switches to a desktop. Settings opens on the Space you are looking at, including over a full-screen app, and its dropdowns open there too. Thanks to @jng011.
+- The menu bar panel closes when you click outside it while the Quick toggles tab is open. Thanks to @signingoff-dubey.
+- With Focus follows mouse on, a window you close while the pointer is over it stays closed. Thanks to @Okungurov.
+- The window switcher keeps Command-Tab while you drag a file. Thanks to @Valexander7 and @yusrmuttaqien.
 
 ## [1.1.0-beta.3] - 2026-12-08
 
