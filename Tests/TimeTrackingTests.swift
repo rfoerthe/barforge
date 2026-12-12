@@ -29,8 +29,8 @@ enum TimeTrackingTests {
     private static func catalog(_ suite: TestSuite) {
         let feature = AppFeature.timeTracking
         suite.expect(feature.rawValue == "timeTracking", "the Time Tracking id is stable")
-        suite.expect(feature.group == .tools && !feature.installedByDefault && !feature.isBeta,
-                     "Time Tracking is an opt-in tool")
+        suite.expect(feature.group == .tools && !feature.installedByDefault && feature.isBeta,
+                     "Time Tracking is an opt-in beta tool")
         suite.expect(feature.enabledKeys == [DefaultsKey.timeTrackingEnabled],
                      "installing Time Tracking turns its recording switch on")
         suite.expect(feature.permissions == [.notifications], "Time Tracking only ever uses notifications")

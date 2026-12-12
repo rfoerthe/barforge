@@ -17,6 +17,7 @@ CHANGELOG.md.
 ## [Unreleased]
 
 ### Changed
+- Time Tracking is marked as beta in the Features hub, like Sleep & Wake.
 - The Sleep History window names wake and sleep reasons in plain words, such as Maintenance (Power Nap), Network or Bluetooth, Lid opened or Not in use, instead of the power log's hardware codes. The most frequent wake reasons are counted by what they mean, so maintenance wakes and wakes for system background tasks no longer fall together. A tooltip explains the wakes that happen unseen, and the inspector still shows the raw text in small print below.
 
 ### Fixed
