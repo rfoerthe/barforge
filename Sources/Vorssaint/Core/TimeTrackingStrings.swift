@@ -1143,7 +1143,6 @@ struct TimeTrackingSettingsStrings {
     let takeOverBackupFormat: String
     let takeOverNoBackup: String
     let takeOverFailedTitle: String
-    let takeOverEncrypted: String
     let resetDefaults: String
     let resetDefaultsCaption: String
     let resetButton: String
@@ -1329,7 +1328,6 @@ extension TimeTrackingSettingsStrings {
         takeOverBackupFormat: " The previous data is backed up in %@.",
         takeOverNoBackup: " There was no previous data to back up.",
         takeOverFailedTitle: "The data could not be taken over",
-        takeOverEncrypted: "Tagwerk’s database is encrypted, and Barforge can’t read it. Turn encryption off in Tagwerk’s settings, then take over the data again.",
         resetDefaults: "Restore defaults",
         resetDefaultsCaption: "Resets all settings of Time Tracking. The records stay.",
         resetButton: "Restore Defaults…",
@@ -1488,7 +1486,6 @@ extension TimeTrackingSettingsStrings {
         takeOverBackupFormat: " Die bisherigen Daten sind gesichert in %@.",
         takeOverNoBackup: " Bisher gab es keine Daten zu sichern.",
         takeOverFailedTitle: "Die Daten konnten nicht übernommen werden",
-        takeOverEncrypted: "Die Datenbank von Tagwerk ist verschlüsselt, Barforge kann sie nicht lesen. Schalte die Verschlüsselung in den Einstellungen von Tagwerk aus und übernimm die Daten dann erneut.",
         resetDefaults: "Standardwerte wiederherstellen",
         resetDefaultsCaption: "Setzt alle Einstellungen der Arbeitszeiterfassung zurück. Die Aufzeichnungen bleiben.",
         resetButton: "Standardwerte …",

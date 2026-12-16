@@ -2,7 +2,9 @@
 // Copyright (C) 2026 Roland Foerther
 
 import Foundation
-import SQLite3
+// SQLite with optional encryption, built from Sources/SQLCipher. Without a key
+// it reads and writes the same files as the system's SQLite.
+import SQLCipher
 
 /// A failed SQLite call: the result code and SQLite's message.
 struct SQLiteError: Error, CustomStringConvertible, Equatable {
@@ -33,11 +35,14 @@ final class SQLiteDatabase {
     /// Opens the database at `url`: read-only, read-write, or read-write and
     /// created when missing (the default).
     ///
-    /// A read-only connection cannot read a database in WAL mode whose
-    /// `-shm` file is gone, which is how SQLite leaves it after the last
-    /// connection closed (SQLITE_CANTOPEN on the first query). To read
-    /// another app's WAL database, open it read-write without `create`.
-    init(url: URL, readOnly: Bool = false, create: Bool = true) throws {
+    /// A read-only connection to a database in WAL mode needs its `-wal` and
+    /// `-shm` files. They are gone after the last connection closed, so it
+    /// creates them, and leaves them behind (or fails when it may not). To
+    /// read another app's WAL database, open it read-write without `create`.
+    ///
+    /// With `key` the database is encrypted; one that does not fit throws
+    /// `DatabaseKeyError.wrong`.
+    init(url: URL, readOnly: Bool = false, create: Bool = true, key: DatabaseKey? = nil) throws {
         var db: OpaquePointer?
         let access = readOnly ? SQLITE_OPEN_READONLY
             : create ? SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE : SQLITE_OPEN_READWRITE
@@ -50,6 +55,19 @@ final class SQLiteDatabase {
         }
         handle = db
         sqlite3_extended_result_codes(db, 1)
+        if let key { try unlock(key) }
+    }
+
+    /// Sets the key, which must come before anything else, and reads once to
+    /// see that it fits.
+    private func unlock(_ key: DatabaseKey) throws {
+        let text = key.cipherText
+        try check(sqlite3_key(handle, text, Int32(text.utf8.count)))
+        do {
+            _ = try integer("SELECT count(*) FROM sqlite_master")
+        } catch let error as SQLiteError where error.code & 0xFF == SQLITE_NOTADB {
+            throw DatabaseKeyError.wrong
+        }
     }
 
     deinit {

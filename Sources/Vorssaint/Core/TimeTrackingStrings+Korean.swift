@@ -375,7 +375,6 @@ extension TimeTrackingSettingsStrings {
         takeOverBackupFormat: " 이전 데이터는 %@에 백업되어 있습니다.",
         takeOverNoBackup: " 백업할 이전 데이터가 없었습니다.",
         takeOverFailedTitle: "데이터를 가져올 수 없습니다",
-        takeOverEncrypted: "Tagwerk 데이터베이스가 암호화되어 있어 Barforge에서 읽을 수 없습니다. Tagwerk 설정에서 암호화를 끈 다음 데이터를 다시 가져오세요.",
         resetDefaults: "기본값 복원",
         resetDefaultsCaption: "근무 시간 기록의 모든 설정을 재설정합니다. 기록은 유지됩니다.",
         resetButton: "기본값 복원…",

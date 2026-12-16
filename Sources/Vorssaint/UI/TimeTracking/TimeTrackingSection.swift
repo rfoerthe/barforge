@@ -29,9 +29,19 @@ struct TimeTrackingSection: View {
                     TimeTrackingActions(snapshot: snapshot, texts: texts, menu: menu)
                         .panelCard(padded: false)
                 } else if enabled, let fault = service.databaseFault {
-                    TimeTrackingMarkedLine(text: errorText(fault), color: TimeTrackingPalette.red)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .panelCard()
+                    VStack(alignment: .leading, spacing: 8) {
+                        TimeTrackingMarkedLine(text: fault.needsKey ? fault.message : errorText(fault),
+                                               color: TimeTrackingPalette.red)
+                        if fault.needsKey {
+                            Button(FeatureStrings.timeTrackingEncryption(l10n.language).enterKey) {
+                                service.askForRecoveryKey()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .panelCard()
                 } else {
                     offCard
                 }

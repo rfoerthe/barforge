@@ -375,7 +375,6 @@ extension TimeTrackingSettingsStrings {
         takeOverBackupFormat: "先前的資料已備份至 %@。",
         takeOverNoBackup: "先前沒有需要備份的資料。",
         takeOverFailedTitle: "無法轉移資料",
-        takeOverEncrypted: "Tagwerk 的資料庫已加密，Barforge 無法讀取。請在 Tagwerk 的設定中關閉加密，然後重新轉移資料。",
         resetDefaults: "回復預設值",
         resetDefaultsCaption: "重設「工時記錄」的所有設定。記錄會保留。",
         resetButton: "回復預設值…",

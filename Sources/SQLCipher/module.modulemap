@@ -1,0 +1,4 @@
+module SQLCipher {
+    header "include/SQLCipher.h"
+    export *
+}

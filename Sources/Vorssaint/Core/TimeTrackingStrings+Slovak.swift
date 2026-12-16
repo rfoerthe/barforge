@@ -375,7 +375,6 @@ extension TimeTrackingSettingsStrings {
         takeOverBackupFormat: " Predchádzajúce údaje sú zálohované v %@.",
         takeOverNoBackup: " Neboli žiadne predchádzajúce údaje na zálohovanie.",
         takeOverFailedTitle: "Údaje sa nepodarilo prevziať",
-        takeOverEncrypted: "Databáza Tagwerku je šifrovaná a Barforge ju nedokáže prečítať. Vypnite šifrovanie v nastaveniach Tagwerku a údaje prevezmite znova.",
         resetDefaults: "Obnoviť predvolené",
         resetDefaultsCaption: "Obnoví všetky nastavenia evidencie pracovného času. Záznamy zostanú.",
         resetButton: "Obnoviť predvolené…",

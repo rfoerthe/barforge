@@ -375,7 +375,6 @@ extension TimeTrackingSettingsStrings {
         takeOverBackupFormat: " Les données précédentes sont sauvegardées dans %@.",
         takeOverNoBackup: " Il n’y avait aucune donnée précédente à sauvegarder.",
         takeOverFailedTitle: "Impossible de reprendre les données",
-        takeOverEncrypted: "La base de données de Tagwerk est chiffrée et Barforge ne peut pas la lire. Désactivez le chiffrement dans les réglages de Tagwerk, puis reprenez les données.",
         resetDefaults: "Rétablir les réglages par défaut",
         resetDefaultsCaption: "Réinitialise tous les réglages de Suivi du temps de travail. Les relevés sont conservés.",
         resetButton: "Rétablir les réglages par défaut…",

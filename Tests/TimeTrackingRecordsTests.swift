@@ -26,6 +26,7 @@ enum TimeTrackingRecordsTests {
         accountCardNamesStartAndCarry(suite)
         filterByPeriodAndMarks(suite)
         TimeTrackingHistoryTests.run(suite)
+        TimeTrackingEncryptionTests.run(suite)
 
         editsChangeTheDay(suite)
         rowsGroupWeeksAndMissingDays(suite)

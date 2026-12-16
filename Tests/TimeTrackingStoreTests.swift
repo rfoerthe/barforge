@@ -40,7 +40,6 @@ enum TimeTrackingStoreTests {
         loadRangeAndRemoval(suite)
         preferencesLiveInUserDefaults(suite)
         takeOverRefusesOtherSchemas(suite)
-        takeOverNamesAnEncryptedDatabase(suite)
         takeOverReadsAClosedWALDatabase(suite)
         englishExportReadsBack(suite)
         dateTimeArithmetic(suite)
@@ -827,8 +826,8 @@ enum TimeTrackingStoreTests {
     }
 
     /// Tagwerk's database while Tagwerk is not running: WAL mode, but the
-    /// last connection closed and took its `-wal` and `-shm` files along. A
-    /// read-only connection fails on it with SQLITE_CANTOPEN.
+    /// last connection closed and took its `-wal` and `-shm` files along. The
+    /// takeover reads it and leaves none behind either.
     private static func takeOverReadsAClosedWALDatabase(_ suite: TestSuite) {
         withDirectory(suite, "takeover-wal") { dir in
             try withDefaults { defaults in
@@ -840,27 +839,17 @@ enum TimeTrackingStoreTests {
                     try tagwerk.run("INSERT INTO periods (date, idx, from_s, to_s) VALUES ('2026-11-16', 0, 28800, 43200)")
                     _ = try tagwerk.text("PRAGMA wal_checkpoint(TRUNCATE)")
                 }
-                // Tagwerk's bundled SQLite deletes both files when it closes;
-                // Apple's keeps them, so the test removes them as Tagwerk leaves it.
                 let manager = FileManager.default
-                try? manager.removeItem(atPath: source.path + "-shm")
-                try? manager.removeItem(atPath: source.path + "-wal")
                 let header = try Data(contentsOf: source).prefix(20)
                 suite.expect(header.count == 20 && header[18] == 2 && header[19] == 2
                              && !manager.fileExists(atPath: source.path + "-shm"),
                              "a WAL database (header bytes 18 and 19) without its -shm file")
-                do {
-                    let readOnly = try SQLiteDatabase(url: source, readOnly: true)
-                    _ = try readOnly.integer("PRAGMA user_version")
-                    suite.expect(false, "a read-only connection cannot read it (SQLite's rule)")
-                } catch {
-                    suite.expect(true, "a read-only connection cannot read it (SQLite's rule)")
-                }
-                suite.expect(!manager.fileExists(atPath: source.path + "-shm"), "the failed read left nothing behind")
                 let db = try open(dir.appendingPathComponent("barforge", isDirectory: true))
                 let result = try TimeTrackingTagwerkImport.takeOver(from: source, into: db, defaults: defaults, now: now())
                 suite.expect(result.days == 1, "the takeover reads it: \(result.days) day(s)")
                 suite.expect(try db.load().first?.periods == [TTSpan(28800, 43200)], "with its period")
+                suite.expect(!manager.fileExists(atPath: source.path + "-shm")
+                             && !manager.fileExists(atPath: source.path + "-wal"), "and leaves nothing behind")
             }
         }
     }
@@ -889,26 +878,6 @@ enum TimeTrackingStoreTests {
                     suite.expect(failure == .missing(missing.path), "\(failure)")
                 }
                 suite.expect(try db.load().isEmpty, "nothing changed")
-            }
-        }
-    }
-
-    private static func takeOverNamesAnEncryptedDatabase(_ suite: TestSuite) {
-        withDirectory(suite, "takeover-encrypted") { dir in
-            try withDefaults { defaults in
-                let db = try open(dir.appendingPathComponent("barforge", isDirectory: true))
-                let old = dir.appendingPathComponent("old.db")
-                // SQLCipher leaves no readable header.
-                let bytes = Data((0..<8192).map { UInt8(truncatingIfNeeded: $0 &* 151 &+ 7) })
-                try bytes.write(to: old)
-                do {
-                    _ = try TimeTrackingTagwerkImport.takeOver(from: old, into: db, defaults: defaults, now: now())
-                    suite.expect(false, "an encrypted database is refused")
-                } catch let failure as TimeTrackingTagwerkImport.Failure {
-                    suite.expect(failure == .encrypted, "\(failure)")
-                }
-                suite.expect(try db.load().isEmpty && Data(contentsOf: old) == bytes, "encrypted: nothing changed")
-                suite.expect(!TimeTrackingTagwerkImport.isEncrypted(db.fileURL), "a plain database is not encrypted")
             }
         }
     }

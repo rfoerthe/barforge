@@ -229,6 +229,10 @@ CORE_AUDIO_TAP_FLAGS=(-I Sources/CoreAudioTapCompat)
 GIF_CODEC_FLAGS=(-I Sources/RecorderGIFCodec)
 GIF_CODEC_OBJECTS=(build/objects/recorder-gif-codec/RecorderGIFCodec.o
                    build/objects/recorder-gif-codec/cgif_raw.o)
+SQLCIPHER_SOURCE=Sources/SQLCipher/vendor/sqlcipher
+SQLCIPHER_FLAGS=(-I Sources/SQLCipher)
+SQLCIPHER_OBJECT=build/objects/sqlcipher/sqlcipher.o
+SQLCIPHER_LINK=("$SQLCIPHER_OBJECT" -framework Security -framework CoreFoundation)
 if [[ "$SDK" == "$PINNED_SDK" ]]; then
     # Swift 6.4 can read the SDK 26 interfaces when given their compiler version.
     SDK_COMPAT_FLAGS=(-Xfrontend -interface-compiler-version -Xfrontend 6.3.2)
@@ -272,6 +276,24 @@ xcrun clang -O3 -std=c99 -target "$TARGET" -isysroot "$SDK" \
     -c Sources/RecorderGIFCodec/RecorderGIFCodec.c -o "$GIF_CODEC_OBJECTS[1]"
 xcrun clang -O3 -std=c99 -target "$TARGET" -isysroot "$SDK" \
     -c Sources/RecorderGIFCodec/vendor/cgif/cgif_raw.c -o "$GIF_CODEC_OBJECTS[2]"
+
+# SQLite with encryption for Time Tracking. The amalgamation is one large file,
+# so its object is kept until the source, its sums or this script change.
+mkdir -p "${SQLCIPHER_OBJECT:h}"
+if [[ ! -f "$SQLCIPHER_OBJECT" || "$SQLCIPHER_SOURCE/sqlcipher.c" -nt "$SQLCIPHER_OBJECT" \
+      || "$SQLCIPHER_SOURCE/UPSTREAM.md" -nt "$SQLCIPHER_OBJECT" || build.sh -nt "$SQLCIPHER_OBJECT" ]]; then
+    echo "▸ Compiling SQLCipher…"
+    (cd "$SQLCIPHER_SOURCE" && sed -nE 's/^    ([0-9a-f]{64}  .+)$/\1/p' UPSTREAM.md | shasum -a 256 -c --status) \
+        || { echo "✗ SQLCipher's sources do not match $SQLCIPHER_SOURCE/UPSTREAM.md" >&2; exit 1; }
+    # -w: the amalgamation is not ours to clean up. Full fsync at checkpoints is
+    # the default of macOS's own SQLite.
+    xcrun clang -O2 -w -target "$TARGET" -isysroot "$SDK" \
+        -DNDEBUG -DSQLITE_HAS_CODEC -DSQLCIPHER_CRYPTO_CC -DSQLITE_TEMP_STORE=2 \
+        -DSQLITE_EXTRA_INIT=sqlcipher_extra_init -DSQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown \
+        -DSQLITE_THREADSAFE=1 -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_DEFAULT_CKPTFULLFSYNC=1 \
+        -DHAVE_STDINT_H=1 -DHAVE_USLEEP=1 -DHAVE_ISNAN \
+        -c "$SQLCIPHER_SOURCE/sqlcipher.c" -o "$SQLCIPHER_OBJECT"
+fi
 
 if (( TEST )); then
     python3 Tests/generate_sources.py
@@ -455,6 +477,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/DiskUsage/DiskUsageLayout.swift
         Sources/Vorssaint/Core/DiskAnalyzerStrings.swift
         Sources/Vorssaint/Core/TimeTrackingStrings.swift
+        Sources/Vorssaint/Core/TimeTrackingEncryptionStrings.swift
         Sources/Vorssaint/Core/PowerManagementStrings.swift
         Sources/Vorssaint/Core/PowerManagementStrings+ChineseSimplified.swift
         Sources/Vorssaint/Core/PowerManagementStrings+ChineseTraditionalHK.swift
@@ -515,7 +538,10 @@ if (( TEST )); then
         Sources/Vorssaint/Core/TimeTracking/TTRecords.swift
         Sources/Vorssaint/Core/TimeTracking/TTWeekLayout.swift
         Sources/Vorssaint/Services/SQLite/SQLiteDatabase.swift
+        Sources/Vorssaint/Services/SQLite/DatabaseKey.swift
         Sources/Vorssaint/Services/TimeTracking/TimeTrackingDatabase.swift
+        Sources/Vorssaint/Services/TimeTracking/TimeTrackingKeychain.swift
+        Sources/Vorssaint/Services/TimeTracking/TimeTrackingEncryption.swift
         Sources/Vorssaint/Services/PowerManagement/PowerHistoryStore.swift
         Sources/Vorssaint/Services/TimeTracking/TimeTrackingTagwerkImport.swift
         Sources/Vorssaint/Services/TimeTracking/TimeTrackingEngine.swift
@@ -645,8 +671,8 @@ if (( TEST )); then
     swiftc -Onone -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
         -module-name VorssaintTests -output-file-map "$TEST_OUTPUT_FILE_MAP" \
         -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
-        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${CORE_AUDIO_TAP_FLAGS[@]}" "${GIF_CODEC_FLAGS[@]}" \
-        "${TEST_SOURCES[@]}" "${GIF_CODEC_OBJECTS[@]}" -o build/metrics-tests
+        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${CORE_AUDIO_TAP_FLAGS[@]}" "${GIF_CODEC_FLAGS[@]}" "${SQLCIPHER_FLAGS[@]}" \
+        "${TEST_SOURCES[@]}" "${GIF_CODEC_OBJECTS[@]}" "${SQLCIPHER_LINK[@]}" -o build/metrics-tests
     test_status=0
     ./build/metrics-tests "${TEST_ARGS[@]}" || test_status=$?
     if (( ${#TEST_ARGS} == 0 )); then
@@ -679,9 +705,9 @@ write_swift_output_file_map "$APP_OUTPUT_FILE_MAP" "$APP_OBJECT_DIR" "${APP_SOUR
 swiftc "${APP_OPTIMIZATION_FLAGS[@]}" -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
     -output-file-map "$APP_OUTPUT_FILE_MAP" \
     -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${HID_EVENT_SYSTEM_FLAGS[@]}" \
-    "${CORE_AUDIO_TAP_FLAGS[@]}" "${GIF_CODEC_FLAGS[@]}" \
+    "${CORE_AUDIO_TAP_FLAGS[@]}" "${GIF_CODEC_FLAGS[@]}" "${SQLCIPHER_FLAGS[@]}" \
     "${BUILD_VARIANT_FLAGS[@]}" \
-    "${APP_SOURCES[@]}" "${GIF_CODEC_OBJECTS[@]}" -o "build/$EXECUTABLE"
+    "${APP_SOURCES[@]}" "${GIF_CODEC_OBJECTS[@]}" "${SQLCIPHER_LINK[@]}" -o "build/$EXECUTABLE"
 
 echo "▸ Compiling Finder New File extension…"
 swiftc -O -parse-as-library -application-extension -emit-executable \
@@ -768,6 +794,7 @@ fi
 printf 'APPL????' > "$STAGE/Contents/PkgInfo"
 cp build/AppIcon.icns "$STAGE/Contents/Resources/AppIcon.icns"
 cp Sources/RecorderGIFCodec/vendor/cgif/LICENSE "$STAGE/Contents/Resources/cgif-LICENSE.txt"
+cp "$SQLCIPHER_SOURCE/LICENSE" "$STAGE/Contents/Resources/SQLCipher-LICENSE.txt"
 cp build/MenuBarIcon.png build/MenuBarIcon@2x.png build/BrandMark.png "$STAGE/Contents/Resources/"
 # The full-resolution icon artwork for BrandBadge, the app's face in its windows.
 cp Resources/Brand/AppIcon-Default.png "$STAGE/Contents/Resources/BrandIcon.png"

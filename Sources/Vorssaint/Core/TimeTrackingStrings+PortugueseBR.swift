@@ -375,7 +375,6 @@ extension TimeTrackingSettingsStrings {
         takeOverBackupFormat: " Os dados anteriores estão salvos em %@.",
         takeOverNoBackup: " Não havia dados anteriores para salvar.",
         takeOverFailedTitle: "Não foi possível transferir os dados",
-        takeOverEncrypted: "O banco de dados do Tagwerk está criptografado e o Barforge não consegue lê-lo. Desative a criptografia nos ajustes do Tagwerk e transfira os dados de novo.",
         resetDefaults: "Restaurar padrões",
         resetDefaultsCaption: "Redefine todos os ajustes do Registro de jornada. Os registros permanecem.",
         resetButton: "Restaurar padrões…",

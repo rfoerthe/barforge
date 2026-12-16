@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
+// Copyright (C) 2026 Roland Foerther
 
 import AppKit
 import ServiceManagement
@@ -243,6 +244,10 @@ enum SelfUninstall {
         let home = NSHomeDirectory()
         try? FileManager.default.removeItem(atPath: "\(home)/Library/Preferences/\(id).plist")
         try? FileManager.default.removeItem(atPath: "\(home)/Library/Saved Application State/\(id).savedState")
+        // The key of the Time Tracking database goes with the database.
+        if let directory = TimeTrackingDatabase.defaultDirectory {
+            try? TimeTrackingKeychain.shared.delete(for: directory)
+        }
         // Clipboard images and any other app-owned data live here.
         try? FileManager.default.removeItem(atPath: "\(home)/Library/Application Support/\(id)")
         try? FileManager.default.removeItem(atPath: "\(home)/Library/Caches/\(id)")

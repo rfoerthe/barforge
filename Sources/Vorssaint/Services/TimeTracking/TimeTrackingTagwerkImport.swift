@@ -22,15 +22,15 @@ enum TimeTrackingTagwerkImport {
         /// Tagwerk's database has another schema: older than Tagwerk 1.2
         /// (below 3) or newer than this port knows.
         case unsupportedSchema(Int)
-        /// Tagwerk's database is encrypted (since Tagwerk 1.8, off by default).
-        /// Barforge has no SQLCipher and cannot read it.
-        case encrypted
+        /// Tagwerk's database is encrypted and its key is missing or does not
+        /// fit: Tagwerk's recovery key opens it.
+        case needsKey(DatabaseKeyError)
 
         var description: String {
             switch self {
             case let .missing(path): return "There is no Tagwerk database at \(path)."
             case let .unsupportedSchema(version): return "The Tagwerk database has schema \(version); only schema 3 can be taken over."
-            case .encrypted: return "The Tagwerk database is encrypted. Turn off encryption in Tagwerk first."
+            case let .needsKey(error): return error.description
             }
         }
     }
@@ -42,6 +42,8 @@ enum TimeTrackingTagwerkImport {
         var backup: URL?
         /// Preferences moved from Tagwerk (its keys).
         var movedPreferences: [String]
+        /// Tagwerk's database was encrypted and Barforge's is not.
+        var lostEncryption = false
     }
 
     /// Is Tagwerk running? Then both would record at the same time.
@@ -53,28 +55,26 @@ enum TimeTrackingTagwerkImport {
         bundleIdentifiers.contains(bundleIdentifier)
     }
 
-    /// A SQLite file starts with a fixed header, one encrypted by SQLCipher with
-    /// random bytes (`crypt.rs` `is_encrypted`).
-    static func isEncrypted(_ url: URL) -> Bool {
-        guard let file = try? FileHandle(forReadingFrom: url) else { return false }
-        defer { try? file.close() }
-        let header = Data("SQLite format 3\0".utf8)
-        guard let head = try? file.read(upToCount: header.count), !head.isEmpty else { return false }
-        return head != header
-    }
-
     /// Replaces the content of `database` with Tagwerk's database at `source`
     /// (online backup API, consistent even while Tagwerk writes) and moves
     /// Tagwerk's preferences into `defaults`. A non-empty database is backed
-    /// up first as `timetracking-YYYY-MM-DD-vor-tagwerk-HHMMSS.db`.
-    static func takeOver(from source: URL, into database: TimeTrackingDatabase, defaults: UserDefaults,
-                         now: TTDateTime) throws -> Result {
+    /// up first as `timetracking-YYYY-MM-DD-vor-tagwerk-HHMMSS.db`. `key` opens
+    /// an encrypted source; Barforge's database stays encrypted or plain as it is.
+    static func takeOver(from source: URL, key: DatabaseKey? = nil, into database: TimeTrackingDatabase,
+                         defaults: UserDefaults, now: TTDateTime) throws -> Result {
         guard FileManager.default.fileExists(atPath: source.path) else { throw Failure.missing(source.path) }
-        guard !isEncrypted(source) else { throw Failure.encrypted }
+        let encrypted = try TimeTrackingEncryption.isEncrypted(source)
+        if encrypted && key == nil { throw Failure.needsKey(.missing) }
+        let sourceKey = encrypted ? key : nil
         // Read-write but never created and never written: Tagwerk keeps its
-        // database in WAL mode, and while Tagwerk is not running its `-shm`
-        // file is gone, which a read-only connection cannot recreate.
-        let tagwerk = try SQLiteDatabase(url: source, create: false)
+        // database in WAL mode, and while Tagwerk is not running a read-only
+        // connection would leave `-wal` and `-shm` files next to it.
+        let tagwerk: SQLiteDatabase
+        do {
+            tagwerk = try SQLiteDatabase(url: source, create: false, key: sourceKey)
+        } catch let error as DatabaseKeyError {
+            throw Failure.needsKey(error)
+        }
         try tagwerk.setBusyTimeout(seconds: 5)
         let version = try tagwerk.integer("PRAGMA user_version") ?? 0
         guard version == TimeTrackingDatabase.schemaVersion else { throw Failure.unsupportedSchema(version) }
@@ -84,7 +84,8 @@ enum TimeTrackingTagwerkImport {
         let backup = try database.backup(to: database.backupDirectory.appendingPathComponent(name))
 
         let db = database.connection
-        try db.restore(from: tagwerk)
+        try TimeTrackingEncryption.restore(db, key: database.key, from: tagwerk, key: sourceKey,
+                                           through: database.directory)
         // The copy brings Tagwerk's header; the connection stays in WAL mode.
         _ = try db.text("PRAGMA journal_mode = WAL")
         // Tables and columns of later Tagwerk versions, and Barforge's application id.
@@ -103,6 +104,7 @@ enum TimeTrackingTagwerkImport {
         try db.transaction {
             for key in moved { try db.run("DELETE FROM settings WHERE key = ?1", [.text(key)]) }
         }
-        return Result(days: try database.load().count, backup: backup, movedPreferences: moved)
+        return Result(days: try database.load().count, backup: backup, movedPreferences: moved,
+                      lostEncryption: sourceKey != nil && database.key == nil)
     }
 }

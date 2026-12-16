@@ -375,7 +375,6 @@ extension TimeTrackingSettingsStrings {
         takeOverBackupFormat: " Önceki veriler şuraya yedeklendi: %@.",
         takeOverNoBackup: " Yedeklenecek önceki veri yoktu.",
         takeOverFailedTitle: "Veriler aktarılamadı",
-        takeOverEncrypted: "Tagwerk’in veritabanı şifreli ve Barforge onu okuyamıyor. Tagwerk ayarlarında şifrelemeyi kapatın, ardından verileri yeniden aktarın.",
         resetDefaults: "Varsayılanları geri yükle",
         resetDefaultsCaption: "Çalışma Süresi Takibi’nin tüm ayarlarını sıfırlar. Kayıtlar korunur.",
         resetButton: "Varsayılanları Geri Yükle…",

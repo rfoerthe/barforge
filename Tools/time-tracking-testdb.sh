@@ -33,6 +33,7 @@
 # database carries the row settings('barforge_testdata', 1). A database with that
 # row is not backed up again, and --restore skips backups with it, so the real
 # data always come back. --restore refuses to overwrite a database with real data.
+# An encrypted database is left alone: turn off encryption in Barforge first.
 set -euo pipefail
 
 MODE="build"
@@ -92,6 +93,17 @@ seal() {
 # Does the file hold test data?
 is_test_db() {
   [[ "$(sqlite3 "$1" "SELECT value FROM settings WHERE key = '$TEST_KEY'" 2>/dev/null)" == "1" ]]
+}
+
+# An encrypted database (SQLCipher) has no readable header.
+is_encrypted() {
+  [[ -s "$1" && "$(head -c 15 "$1" | LC_ALL=C tr -d '\0')" != "SQLite format 3" ]]
+}
+
+guard_encrypted() {
+  if is_encrypted "$APP_DB"; then
+    fail "$APP_DB is encrypted. Turn off encryption in Barforge's Time Tracking settings first."
+  fi
 }
 
 # ---------- Build the test database -------------------------------------------
@@ -261,8 +273,8 @@ restore_app_db() {
 
 case "$MODE" in
   build)   build_test_db ;;
-  install) guard_release; build_test_db; install_test_db ;;
-  restore) guard_release; restore_app_db ;;
+  install) guard_release; guard_encrypted; build_test_db; install_test_db ;;
+  restore) guard_release; guard_encrypted; restore_app_db ;;
 esac
 
 step "Done"

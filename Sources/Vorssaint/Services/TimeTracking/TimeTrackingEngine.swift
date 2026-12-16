@@ -118,6 +118,9 @@ struct TimeTrackingDatabaseFault: Hashable, Sendable {
 
     let kind: Kind
     let message: String
+    /// The database is encrypted and its key is missing or does not fit: the
+    /// recovery key opens it.
+    var needsKey = false
 
     /// The same for the pure texts of `TTMenu`.
     var failure: TTDatabaseFailure {

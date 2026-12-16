@@ -43,8 +43,16 @@ struct TimeTrackingSettings: View {
     @State private var carryText = ""
     @State private var permission: TTNotificationPermission?
     @State private var tagwerkRunning = false
+    @State private var encrypted = false
+    /// The database is encrypted and its key is missing or does not fit.
+    @State private var needsKey = false
+    @State private var keySheet: TimeTrackingKeyRequest?
+    /// Chosen in the sheet: encrypt with this key once it is closed.
+    @State private var encryptWith: DatabaseKey?
+    @State private var confirmDecrypt = false
 
     private var strings: TimeTrackingSettingsStrings { FeatureStrings.timeTrackingSettings(l10n.language) }
+    private var encryption: TimeTrackingEncryptionStrings { FeatureStrings.timeTrackingEncryption(l10n.language) }
     private var feature: TimeTrackingFeatureStrings { FeatureStrings.timeTracking(l10n.language) }
     private var texts: TimeTrackingTexts { FeatureStrings.timeTrackingTexts(l10n.language) }
     private var menu: TimeTrackingMenuTexts { FeatureStrings.timeTrackingMenu(l10n.language) }
@@ -104,6 +112,23 @@ struct TimeTrackingSettings: View {
         } message: {
             Text(deleteText.info)
         }
+        .sheet(item: $keySheet, onDismiss: {
+            // The report is an alert of the page, so only once the sheet is gone.
+            guard let key = encryptWith else { return }
+            encryptWith = nil
+            convert(to: key)
+        }, content: { request in
+            TimeTrackingKeySheet(request: request) { encryptWith = request.key }
+        })
+        // Recording found its key again, or lost it.
+        .onChange(of: service.databaseFault?.needsKey) { _, _ in load() }
+        .alert(encryption.decryptTitle, isPresented: $confirmDecrypt) {
+            Button(encryption.decryptButton, role: .destructive) { convert(to: nil) }
+            Button(strings.cancel, role: .cancel) {}
+                .keyboardShortcut(.defaultAction)
+        } message: {
+            Text(encryption.decryptInfo)
+        }
         .alert(strings.resetTitle, isPresented: $confirmReset) {
             Button(strings.resetConfirm, role: .destructive) { restoreDefaults() }
             Button(strings.cancel, role: .cancel) {}
@@ -116,8 +141,7 @@ struct TimeTrackingSettings: View {
             Button(strings.cancel, role: .cancel) {}
                 .keyboardShortcut(.defaultAction)
         } message: {
-            Text(tagwerkRunning ? strings.takeOverConfirmInfo + "\n\n" + strings.tagwerkRunning
-                                : strings.takeOverConfirmInfo)
+            Text(takeOverInfo)
         }
         .alert(takeOverReport?.title ?? "", isPresented: reportBinding, presenting: takeOverReport) { _ in
             Button {
@@ -535,6 +559,22 @@ struct TimeTrackingSettings: View {
             SettingsRow(symbol: "folder", title: strings.dataFolder, caption: strings.dataFolderCaption) {
                 Button(strings.showInFinder) { showDataFolder() }
             }
+            SettingsRow(symbol: "lock", title: encryption.toggle, caption: encryption.caption) {
+                HStack(spacing: 10) {
+                    Group {
+                        if needsKey {
+                            Button(encryption.enterKey) { service.askForRecoveryKey { load() } }
+                        } else if encrypted {
+                            Button(encryption.showKey) { showRecoveryKey() }
+                        }
+                    }
+                    .controlSize(.small)
+                    .fixedSize()
+                    Toggle(encryption.toggle, isOn: encryptedBinding)
+                        .labelsHidden()
+                        .disabled(needsKey)
+                }
+            }
             SettingsRow(symbol: "square.and.arrow.down.on.square", title: strings.takeOver,
                         caption: service.tagwerkDatabaseURL == nil ? strings.takeOverMissing
                                                                     : strings.takeOverCaption) {
@@ -566,20 +606,82 @@ struct TimeTrackingSettings: View {
         NSWorkspace.shared.open(directory)
     }
 
+    // MARK: Encryption
+
+    /// The switch shows what the file is; switching asks first.
+    private var encryptedBinding: Binding<Bool> {
+        Binding(get: { encrypted }, set: { on in
+            guard on != encrypted else { return }
+            if !on {
+                confirmDecrypt = true
+                return
+            }
+            do {
+                keySheet = TimeTrackingKeyRequest(key: try service.keyForEncrypting(), encrypts: true)
+            } catch {
+                takeOverReport = TimeTrackingSettingsReport(title: encryption.failedTitle,
+                                                            message: String(describing: error))
+            }
+        })
+    }
+
+    private func showRecoveryKey() {
+        do {
+            keySheet = TimeTrackingKeyRequest(key: try service.databaseKey(), encrypts: false)
+        } catch {
+            errorText = String(describing: error)
+        }
+    }
+
+    /// Encrypts with `key`, or decrypts (`nil`), and reports what happened.
+    private func convert(to key: DatabaseKey?) {
+        do {
+            let report = try service.convertDatabase(to: key)
+            takeOverReport = TimeTrackingSettingsReport(title: report.title(encryption),
+                                                        message: report.text(encryption))
+        } catch {
+            takeOverReport = TimeTrackingSettingsReport(title: encryption.failedTitle,
+                                                        message: String(describing: error))
+        }
+        load()
+    }
+
+    // MARK: Taking over from Tagwerk
+
+    private var takeOverInfo: String {
+        var parts = [strings.takeOverConfirmInfo]
+        if service.isTagwerkEncrypted { parts.append(encryption.takeOverKeychainInfo) }
+        if tagwerkRunning { parts.append(strings.tagwerkRunning) }
+        return parts.joined(separator: "\n\n")
+    }
+
     private func takeOver() {
         do {
-            let result = try service.takeOverTagwerk()
-            var message = String(format: strings.takeOverDoneFormat, result.days)
-            message += result.backup.map { String(format: strings.takeOverBackupFormat, $0.path) }
-                ?? strings.takeOverNoBackup
-            takeOverReport = TimeTrackingSettingsReport(title: strings.takeOverDoneTitle, message: message)
-        } catch TimeTrackingTagwerkImport.Failure.encrypted {
-            takeOverReport = TimeTrackingSettingsReport(title: strings.takeOverFailedTitle,
-                                                        message: strings.takeOverEncrypted)
+            showTakeOver(try service.takeOverTagwerk())
+        } catch TimeTrackingTagwerkImport.Failure.needsKey {
+            TimeTrackingKeyPrompt.ask(reason: nil, info: encryption.takeOverKeyInfo) { key in
+                do {
+                    showTakeOver(try service.takeOverTagwerk(key: key))
+                } catch TimeTrackingTagwerkImport.Failure.needsKey {
+                    return encryption.keyDoesNotFit
+                } catch {
+                    takeOverReport = TimeTrackingSettingsReport(title: strings.takeOverFailedTitle,
+                                                                message: String(describing: error))
+                }
+                return nil
+            }
         } catch {
             takeOverReport = TimeTrackingSettingsReport(title: strings.takeOverFailedTitle,
                                                         message: String(describing: error))
         }
+    }
+
+    private func showTakeOver(_ result: TimeTrackingTagwerkImport.Result) {
+        var message = String(format: strings.takeOverDoneFormat, result.days)
+        message += result.backup.map { String(format: strings.takeOverBackupFormat, $0.path) }
+            ?? strings.takeOverNoBackup
+        if result.lostEncryption { message += "\n\n" + encryption.takeOverNotEncrypted }
+        takeOverReport = TimeTrackingSettingsReport(title: strings.takeOverDoneTitle, message: message)
         load()
         syncFields()
     }
@@ -605,9 +707,12 @@ struct TimeTrackingSettings: View {
         do {
             settings = try service.loadSettings()
             errorText = nil
+            needsKey = false
         } catch {
+            needsKey = error is DatabaseKeyError
             errorText = String(format: strings.errorLoadFormat, String(describing: error))
         }
+        encrypted = service.isEncrypted
         carryText = TTFormat.signedHoursMinutes(settings.accountCarry)
         if let selectedRule, !ruleRows.contains(where: { $0.id == selectedRule }) { self.selectedRule = nil }
     }
@@ -632,7 +737,8 @@ struct TimeTrackingSettings: View {
     }
 }
 
-/// The result of taking over Tagwerk's data, shown in an alert.
+/// The result of taking over Tagwerk's data or of converting the database,
+/// shown in an alert.
 struct TimeTrackingSettingsReport: Identifiable {
     let title: String
     let message: String

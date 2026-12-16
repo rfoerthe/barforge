@@ -51,6 +51,8 @@ final class TimeTrackingService: ObservableObject {
     private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
     private var timer: Timer?
     private var notifications: TimeTrackingNotifications?
+    /// The recovery key was asked for since the app started.
+    private var askedForKey = false
     /// Global shortcuts (ids from the free range 30–56 of `QuickToolHotkey`).
     private let pauseHotkey = QuickToolHotkey(id: 30)
     private let recordsHotkey = QuickToolHotkey(id: 31)
@@ -243,21 +245,126 @@ final class TimeTrackingService: ObservableObject {
         }
     }
 
+    /// Is Tagwerk's database encrypted? Then macOS asks for its key.
+    var isTagwerkEncrypted: Bool {
+        guard let url = tagwerkDatabaseURL else { return false }
+        return (try? TimeTrackingEncryption.isEncrypted(url)) ?? false
+    }
+
     /// Takes the data over from Tagwerk (plan E3). Recording stops for it, so
     /// nothing of the running period mixes into the copy, and starts again
-    /// with the new days and settings.
-    func takeOverTagwerk() throws -> TimeTrackingTagwerkImport.Result {
+    /// with the new days and settings. An encrypted database opens with the
+    /// key from Tagwerk's keychain entry or with `key`, its recovery key;
+    /// `Failure.needsKey` when neither does.
+    func takeOverTagwerk(key: DatabaseKey? = nil) throws -> TimeTrackingTagwerkImport.Result {
         guard let source = TimeTrackingTagwerkImport.defaultSourceURL else {
             throw TimeTrackingTagwerkImport.Failure.missing("Tagwerk/tagwerk.db")
         }
+        var sourceKey = key
+        if sourceKey == nil, try TimeTrackingEncryption.isEncrypted(source) {
+            do {
+                sourceKey = try TimeTrackingKeychain.tagwerkKey()
+            } catch let error as DatabaseKeyError {
+                throw TimeTrackingTagwerkImport.Failure.needsKey(error)
+            }
+        }
+        return try withRecordingStopped {
+            let database = try TimeTrackingDatabase.openDefault()
+            return try TimeTrackingTagwerkImport.takeOver(from: source, key: sourceKey, into: database,
+                                                          defaults: .standard, now: now())
+        }
+    }
+
+    /// Recording stops for `body` and lets go of the database; afterwards it
+    /// goes on with what ran before (a break, work away from the Mac).
+    private func withRecordingStopped<T>(_ body: () throws -> T) rethrows -> T {
         let wasActive = engine != nil
         if wasActive { deactivate() }
         defer {
             if wasActive { syncWithPreferences() }
         }
-        let database = try TimeTrackingDatabase.openDefault()
-        return try TimeTrackingTagwerkImport.takeOver(from: source, into: database, defaults: .standard,
-                                                      now: now())
+        return try body()
+    }
+
+    // MARK: Encryption
+
+    /// Is the database encrypted? (The state of the file; there is no setting.)
+    var isEncrypted: Bool {
+        guard let url = TimeTrackingDatabase.defaultDirectory?.appendingPathComponent(TimeTrackingDatabase.fileName)
+        else { return false }
+        return (try? TimeTrackingEncryption.isEncrypted(url)) ?? false
+    }
+
+    /// The key of the encrypted database, to show it as the recovery key.
+    func databaseKey() throws -> DatabaseKey {
+        try TimeTrackingKeychain.shared.key(for: dataDirectory())
+    }
+
+    /// The key the database would be encrypted with, to show before doing it.
+    func keyForEncrypting() throws -> DatabaseKey {
+        try TimeTrackingEncryption.keyForEncrypting(dataDirectory(), keys: TimeTrackingKeychain.shared)
+    }
+
+    /// Encrypts the database and its backups with `key`, or decrypts them
+    /// (`nil`). SQLCipher writes new files for it, so recording lets go of the
+    /// database meanwhile.
+    func convertDatabase(to key: DatabaseKey?) throws -> TimeTrackingEncryption.Report {
+        let directory = try dataDirectory()
+        return try withRecordingStopped {
+            if let key {
+                // A database that was never opened is created first.
+                if !isEncrypted { _ = try TimeTrackingDatabase.openDefault() }
+                return try TimeTrackingEncryption.encrypt(directory, key: key, keys: TimeTrackingKeychain.shared)
+            }
+            return try TimeTrackingEncryption.decrypt(directory, keys: TimeTrackingKeychain.shared)
+        }
+    }
+
+    /// Asks for the recovery key of a database whose key is missing or does not
+    /// fit, and goes on recording once one fits.
+    func askForRecoveryKey(_ error: DatabaseKeyError? = nil, completion: @escaping () -> Void = {}) {
+        let strings = FeatureStrings.timeTrackingEncryption(language)
+        let reason: String
+        switch error {
+        case nil, .missing: reason = strings.keyMissing
+        case let error?: reason = error.description
+        }
+        TimeTrackingKeyPrompt.ask(reason: reason, info: strings.unlockInfo) { [weak self] key in
+            guard let self else { return nil }
+            do {
+                guard try self.unlock(with: key) else { return strings.keyDoesNotFit }
+            } catch {
+                return String(describing: error)
+            }
+            completion()
+            return nil
+        }
+    }
+
+    /// Opens the database with the recovery key and saves it in the keychain
+    /// again. `false`: the key does not fit. When the keychain refuses, the key
+    /// does for now and Barforge asks again after the next start.
+    func unlock(with key: DatabaseKey) throws -> Bool {
+        let directory = try dataDirectory()
+        guard TimeTrackingEncryption.fits(key, directory.appendingPathComponent(TimeTrackingDatabase.fileName))
+        else { return false }
+        do {
+            try TimeTrackingKeychain.shared.store(key, for: directory)
+        } catch {
+            Self.log.error("Time Tracking could not save its key: \(String(describing: error), privacy: .public)")
+            TimeTrackingKeychain.shared.remember(key, for: directory)
+        }
+        databaseFault = nil
+        syncWithPreferences()
+        objectWillChange.send()
+        return true
+    }
+
+    private func dataDirectory() throws -> URL {
+        guard let directory = TimeTrackingDatabase.defaultDirectory else {
+            throw TimeTrackingDatabaseError.directory("Application Support")
+        }
+        return directory
     }
 
     /// Runs `body` on the open database, or on a database opened for it while
@@ -304,10 +411,17 @@ final class TimeTrackingService: ObservableObject {
         do {
             database = try TimeTrackingDatabase.openDefault()
         } catch {
-            let fault = TimeTrackingDatabaseFault(kind: .open, message: String(describing: error))
+            let fault = TimeTrackingDatabaseFault(kind: .open, message: String(describing: error),
+                                                  needsKey: error is DatabaseKeyError)
             Self.log.error("Time Tracking cannot open its database: \(fault.message, privacy: .public)")
             databaseFault = fault
             handle(.databaseError(fault, first: true))
+            if let error = error as? DatabaseKeyError, !askedForKey {
+                // Like Tagwerk at its start, but only once: the panel and the
+                // settings ask again.
+                askedForKey = true
+                DispatchQueue.main.async { [weak self] in self?.askForRecoveryKey(error) }
+            }
             return
         }
         self.database = database

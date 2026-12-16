@@ -43,6 +43,7 @@ enum TimeTrackingDatabaseError: Error, Equatable, CustomStringConvertible {
 
 final class TimeTrackingDatabase {
     static let fileName = "timetracking.db"
+    static let backupFolder = "backups"
     /// How many daily backups are kept.
     static let maxBackups = 15
     static let schemaVersion = 3
@@ -68,15 +69,20 @@ final class TimeTrackingDatabase {
     let directory: URL
     private let container: URL?
     let connection: SQLiteDatabase
+    /// The key of the database (`nil`: it is not encrypted).
+    let key: DatabaseKey?
     private var dataVersion = 0
 
     var fileURL: URL { directory.appendingPathComponent(Self.fileName) }
-    var backupDirectory: URL { directory.appendingPathComponent("backups", isDirectory: true) }
+    var backupDirectory: URL { directory.appendingPathComponent(Self.backupFolder, isDirectory: true) }
 
     /// Opens (or creates) `timetracking.db` in `directory`, owner-only. Only
     /// tests pass a directory of their own; the app uses `openDefault()`.
-    /// `container` bounds how far up `PrivateFileStore` tightens folders.
-    init(directory: URL, container: URL? = PrivateFileStore.containerURL) throws {
+    /// `container` bounds how far up `PrivateFileStore` tightens folders. The
+    /// key of an encrypted database comes from `keys` (`DatabaseKeyError`
+    /// when it is missing or does not fit).
+    init(directory: URL, container: URL? = PrivateFileStore.containerURL,
+         keys: TimeTrackingKeyStore = TimeTrackingKeychain.shared) throws {
         self.directory = directory
         self.container = container
         guard PrivateFileStore.createDirectory(at: directory, container: container) else {
@@ -85,7 +91,8 @@ final class TimeTrackingDatabase {
         let url = directory.appendingPathComponent(Self.fileName)
         // SQLite gives the -wal and -shm files the mode of the database file.
         Self.makePrivateFile(at: url)
-        connection = try SQLiteDatabase(url: url)
+        key = try TimeTrackingEncryption.isEncrypted(url) ? keys.key(for: directory) : nil
+        connection = try SQLiteDatabase(url: url, key: key)
         try connection.setBusyTimeout(seconds: 5)
         _ = try connection.text("PRAGMA journal_mode = WAL")
         try connection.execute("PRAGMA synchronous = NORMAL")
