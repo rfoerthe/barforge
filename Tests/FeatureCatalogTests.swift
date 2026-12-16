@@ -655,7 +655,7 @@ enum FeatureCatalogTests {
         suite.expect(!FeatureGroup.allCases.contains { AppFeature.features(in: $0).isEmpty },
                "no hub group is empty")
         suite.expect(AppPermission.allCases.map(\.rawValue) == [
-            "accessibility", "screenRecording", "fullDiskAccess", "filesAndFolders", "notifications",
+            "accessibility", "inputMonitoring", "screenRecording", "fullDiskAccess", "filesAndFolders", "notifications",
             "automationFinder", "audioCapture", "microphone", "camera",
             "appManagement",
         ], "permission portal contains every supported permission")
@@ -1179,6 +1179,10 @@ enum FeatureCatalogTests {
         suite.expect(activeSet(.filesAndFolders, on: [DefaultsKey.whatsAppDownloadsEnabled]) == [.cleaner],
                "the cleaner owns WhatsApp Downloads folder access")
 
+        suite.expect(AppFeature.logitechMX.permissions == [.accessibility, .inputMonitoring]
+                && activeSet(.inputMonitoring) == []
+                && activeSet(.inputMonitoring, on: [DefaultsKey.logitechMXEnabled]) == [.logitechMX],
+               "only the Logitech MX mice use Input Monitoring, and only while switched on")
         suite.expect(activeSet(.fullDiskAccess) == [.cleaner, .uninstaller, .diskAnalyzer],
                "cleaner, uninstaller and disk analyzer are on-demand full disk users")
         suite.expect(activeSet(.automationFinder, on: [DefaultsKey.finderCutPasteEnabled])

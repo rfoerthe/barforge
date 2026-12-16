@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Roland Foerther
 
+import CoreGraphics
 import Foundation
 import IOKit.hid
 
@@ -18,6 +19,7 @@ final class HIDPPTransport {
         let hid: IOHIDDevice
         let productID: Int
         let interface: HIDPP.Interface
+        let requiredAccess: HIDPP.Access
         let product: String
         fileprivate let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: 64)
         fileprivate(set) var isRemoved = false
@@ -35,6 +37,7 @@ final class HIDPPTransport {
                 }
             // Matching already required one of the two collections.
             interface = HIDPP.interface(usagePairs: pairs) ?? .direct
+            requiredAccess = HIDPP.requiredAccess(usagePairs: pairs)
         }
 
         deinit { buffer.deallocate() }
@@ -59,12 +62,21 @@ final class HIDPPTransport {
     var onDeviceAdded: ((Device) -> Void)?
     var onDeviceRemoved: ((Device) -> Void)?
     var onMessage: ((Device, HIDPP.Message) -> Void)?
+    /// The connected Bluetooth devices macOS will not let this app reach.
+    /// Called on the worker thread when the list changes.
+    var onBlockedChange: (([Device]) -> Void)?
 
     private let waitMode = CFRunLoopMode("com.vorssaint.hidpp.wait" as CFString)
     private var thread: Thread?
     private var runLoop: CFRunLoop?
     private var manager: IOHIDManager?
     private var devices: [Device] = []
+    /// Bluetooth devices left closed for want of a permission.
+    private var blocked: [Device] = [] {
+        didSet {
+            if blocked.count != oldValue.count { onBlockedChange?(blocked) }
+        }
+    }
 
     private struct PendingRequest {
         let device: ObjectIdentifier
@@ -204,7 +216,9 @@ final class HIDPPTransport {
             Unmanaged<HIDPPTransport>.fromOpaque(context).takeUnretainedValue().deviceRemoved(hid)
         }, context)
         IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetCurrent(), CFRunLoopMode.commonModes.rawValue)
-        IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+        // The manager itself stays closed: matching works without opening it,
+        // and its open would reach for every match, Bluetooth mice included,
+        // before anyone checked whether macOS allows that.
         self.manager = manager
     }
 
@@ -216,17 +230,28 @@ final class HIDPPTransport {
             IOHIDDeviceClose(device.hid, IOOptionBits(kIOHIDOptionsTypeNone))
         }
         devices.removeAll()
+        blocked.removeAll()
         IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetCurrent(), CFRunLoopMode.commonModes.rawValue)
-        IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
         self.manager = nil
+    }
+
+    /// Never prompts; safe to call from any thread.
+    static func isGranted(_ access: HIDPP.Access) -> Bool {
+        access == .open || access.isGranted(canListen: Permissions.inputMonitoringGranted,
+                                            canPost: CGPreflightPostEventAccess())
     }
 
     private func deviceMatched(_ hid: IOHIDDevice) {
         guard !devices.contains(where: { $0.hid == hid }) else { return }
-        // Opened outright: the manager's own open did not reach a mouse
-        // paired over Bluetooth, and every output report to it then failed.
-        guard IOHIDDeviceOpen(hid, IOOptionBits(kIOHIDOptionsTypeNone)) == kIOReturnSuccess else { return }
         let device = Device(hid: hid)
+        // Checked before opening: without the permission, the open itself
+        // makes macOS ask for Input Monitoring. Turned down there, that
+        // answer would stand even after Accessibility is granted.
+        guard Self.isGranted(device.requiredAccess) else {
+            if !blocked.contains(where: { $0.hid == hid }) { blocked.append(device) }
+            return
+        }
+        guard IOHIDDeviceOpen(hid, IOOptionBits(kIOHIDOptionsTypeNone)) == kIOReturnSuccess else { return }
         device.transport = self
         devices.append(device)
         let context = Unmanaged.passUnretained(device).toOpaque()
@@ -245,6 +270,7 @@ final class HIDPPTransport {
     }
 
     private func deviceRemoved(_ hid: IOHIDDevice) {
+        blocked.removeAll { $0.hid == hid }
         guard let position = devices.firstIndex(where: { $0.hid == hid }) else { return }
         let device = devices.remove(at: position)
         device.isRemoved = true

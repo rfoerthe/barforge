@@ -88,6 +88,25 @@ enum LogitechMXTests {
                      "a Bluetooth mouse is found by its HID++ pair even behind a keyboard primary usage")
         suite.expect(HIDPP.interface(usagePairs: [(0x0001, 0x0006), (0x0001, 0x0002)]) == nil,
                      "a device without HID++ is not one")
+        // Usage pairs as macOS lists them for a Bolt receiver, an MX Master 4
+        // and an MX Master 3, the last two over Bluetooth.
+        let receiverAccess = HIDPP.requiredAccess(usagePairs: [(0xFF00, 0x0001), (0xFF00, 0x0002)])
+        let master4Access = HIDPP.requiredAccess(usagePairs: [(0x0001, 0x0002), (0x0001, 0x0001), (0xFF43, 0x0202)])
+        let master3Access = HIDPP.requiredAccess(usagePairs: [(0x0001, 0x0006), (0x0001, 0x0002), (0x0001, 0x0001),
+                                                              (0xFF43, 0x0202)])
+        suite.expect(receiverAccess == .open && receiverAccess.isGranted(canListen: false, canPost: false),
+                     "a receiver is reached without any permission")
+        suite.expect(master4Access.isGranted(canListen: true, canPost: false)
+                     && !master4Access.isGranted(canListen: false, canPost: true),
+                     "a Bluetooth MX Master 4 waits for Input Monitoring alone")
+        suite.expect(master3Access.isGranted(canListen: true, canPost: true)
+                     && !master3Access.isGranted(canListen: true, canPost: false)
+                     && !master3Access.isGranted(canListen: false, canPost: true),
+                     "a Bluetooth MX Master 3, a keyboard to macOS, waits for Accessibility as well")
+        suite.expect(LogitechMXModel.isMXMaster(bluetoothName: "MX Master 3", modelID: 0)
+                     && LogitechMXModel.isMXMaster(bluetoothName: "Desk mouse", modelID: 0xB023)
+                     && !LogitechMXModel.isMXMaster(bluetoothName: "MX Keys", modelID: 0xB35B),
+                     "a blocked mouse is known by name or model ID, and a Logitech keyboard is not one")
         suite.expect(HIDPP.featureIndex(fromRootReply: [0x0D, 0x06]) == 0x0D
                      && HIDPP.featureIndex(fromRootReply: [0x00, 0x00]) == nil,
                      "feature index 0 means the page is absent")
@@ -327,9 +346,9 @@ enum LogitechMXTests {
 
     private static func catalog(_ suite: TestSuite) {
         let feature = AppFeature.logitechMX
-        suite.expect(feature.group == .mouseKeyboard && feature.permissions == [.accessibility]
+        suite.expect(feature.group == .mouseKeyboard && feature.permissions == [.accessibility, .inputMonitoring]
                      && feature.enabledKeys == [DefaultsKey.logitechMXEnabled] && !feature.installedByDefault,
-                     "the extension is an opt-in mouse feature behind Accessibility")
+                     "the extension is an opt-in mouse feature behind Accessibility and Input Monitoring")
         suite.expect(feature.settingsDestination == FeatureSettingsDestination(.mouse, sectionAnchor: .logitechMX)
                      && FeatureVisibilitySupport.features(for: .mouse).contains(.logitechMX),
                      "it lives on the Mouse page")

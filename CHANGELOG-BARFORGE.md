@@ -14,6 +14,16 @@ release's entries from this file first, then the notes of the Vorssaint releases
 it brings: those after the previous release's base up to its own, read from
 CHANGELOG.md.
 
+## [Unreleased]
+
+Based on Vorssaint 3.4.6.
+
+### Added
+- Settings → Features → Permissions lists Input Monitoring, which macOS asks for before Barforge can reach a Logitech MX mouse over Bluetooth. Accessibility usually covers it.
+
+### Fixed
+- When macOS keeps Barforge from a Logitech MX mouse connected over Bluetooth, Settings → Mouse & Trackpad → Logitech MX mice says so and names the permission that is missing, instead of reporting that no mouse was found. The mouse connects as soon as you grant it, without turning the feature off and on.
+
 ## [1.1.0] - 2026-12-12
 
 Based on Vorssaint 3.4.6.

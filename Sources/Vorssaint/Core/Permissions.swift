@@ -7,6 +7,7 @@ import ApplicationServices
 import AVFoundation
 import Combine
 import CoreGraphics
+import IOKit.hid
 import UserNotifications
 
 /// Central place to check, request and watch the TCC permissions the app uses.
@@ -17,6 +18,10 @@ final class Permissions: ObservableObject {
 
     @Published private(set) var accessibility = false
     @Published private(set) var screenRecording = false
+    /// What macOS answers right now, not whether System Settings lists the
+    /// app: without an entry of its own, Input Monitoring follows
+    /// Accessibility, while an entry switched off there wins over it.
+    @Published private(set) var inputMonitoring = false
     /// Optional — only used to make the uninstaller's scan more thorough by
     /// reaching protected locations. There is no API prompt for it; the user
     /// grants it in System Settings.
@@ -189,14 +194,16 @@ final class Permissions: ObservableObject {
         }
     }
 
-    /// Accessibility and Screen Recording only — free, side-effect-free checks
+    /// Accessibility, Screen Recording and Input Monitoring only — free, side-effect-free checks
     /// suitable for frequent polling.
     private func refreshActivePermissions() {
         let ax = AXIsProcessTrusted()
         let sr = CGPreflightScreenCaptureAccess()
+        let im = Self.inputMonitoringGranted
         DispatchQueue.main.async {
             if self.accessibility != ax { self.accessibility = ax }
             if self.screenRecording != sr { self.screenRecording = sr }
+            if self.inputMonitoring != im { self.inputMonitoring = im }
             // A flip can change which cadence applies (e.g. the last grant
             // landed while the app was in the background).
             self.scheduleActivePermissionPolling()
@@ -260,6 +267,25 @@ final class Permissions: ObservableObject {
         }
     }
 
+    /// Never prompts, and safe to call from any thread.
+    static var inputMonitoringGranted: Bool {
+        IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
+    }
+
+    /// Shows the system prompt while macOS has no answer yet. Once there is
+    /// one, it never asks again, so System Settings is the only way on.
+    func requestInputMonitoring() {
+        guard IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeUnknown else {
+            openInputMonitoringSettings()
+            return
+        }
+        // Off the main thread: the request can wait for the person's answer.
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
+            DispatchQueue.main.async { self?.refreshActivePermissions() }
+        }
+    }
+
     /// Drops this app's entry from the list and asks again. The entry macOS
     /// keeps is bound to the app's code signature, so a copy signed
     /// differently (a local build, an update signed another way) finds the
@@ -287,6 +313,10 @@ final class Permissions: ObservableObject {
 
     func openAccessibilitySettings() {
         open(pane: "Privacy_Accessibility")
+    }
+
+    func openInputMonitoringSettings() {
+        open(pane: "Privacy_ListenEvent")
     }
 
     func openScreenRecordingSettings() {

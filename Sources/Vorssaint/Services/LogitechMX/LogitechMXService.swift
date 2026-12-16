@@ -47,6 +47,11 @@ final class LogitechMXService: ObservableObject {
     /// Options+ diverts the same controls; with both running, each press
     /// would do two things.
     @Published private(set) var optionsPlusRunning = false
+    /// An MX Master is connected over Bluetooth, but macOS keeps this app
+    /// from it until a permission is granted.
+    @Published private(set) var bluetoothBlocked = false
+    /// What every device macOS holds back still needs, other models included.
+    private var blockedAccess: [HIDPP.Access] = []
 
     private static let optionsPlusBundleIDs: Set<String> = ["com.logi.cp-dev-mgr", "com.logi.optionsplus"]
 
@@ -96,6 +101,17 @@ final class LogitechMXService: ObservableObject {
     private init() {
         transport.onDeviceAdded = { [weak self] device in self?.deviceAdded(device) }
         transport.onDeviceRemoved = { [weak self] device in self?.deviceRemoved(device) }
+        transport.onBlockedChange = { [weak self] devices in
+            let access = devices.map(\.requiredAccess)
+            let blocked = devices.contains {
+                LogitechMXModel.isMXMaster(bluetoothName: $0.product, modelID: UInt16(truncatingIfNeeded: $0.productID))
+            }
+            DispatchQueue.main.async {
+                guard let self, self.isRunning else { return }
+                self.blockedAccess = access
+                if self.bluetoothBlocked != blocked { self.bluetoothBlocked = blocked }
+            }
+        }
         transport.onMessage = { [weak self] device, message in self?.handle(message, from: device) }
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
@@ -129,6 +145,9 @@ final class LogitechMXService: ObservableObject {
             stopTransport()
             return
         }
+        // Granted since: a fresh start finds the mouse again, as macOS reports
+        // a connected device only once and may hold on to its refusal.
+        if blockedAccess.contains(where: HIDPPTransport.isGranted) { stopTransport() }
         let profiles = Self.storedProfiles()
         if !transport.isRunning {
             transport.start()
@@ -181,6 +200,8 @@ final class LogitechMXService: ObservableObject {
         }
         isRunning = false
         devices = []
+        blockedAccess = []
+        bluetoothBlocked = false
     }
 
     private func refreshOptionsPlusState() {

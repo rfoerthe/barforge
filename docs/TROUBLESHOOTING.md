@@ -23,11 +23,15 @@ Most features lean on a macOS permission, which the [permissions guide](PERMISSI
 2. Find the permission the feature needs and make sure Barforge is listed and switched on.
 3. If it is listed and still quiet, toggle it off and back on.
 
-Barforge keeps an eye on Accessibility and Screen Recording, so features tend to wake up within a second or two of a grant, with no relaunch needed.
+Barforge keeps an eye on Accessibility, Input Monitoring and Screen Recording, so features tend to wake up within a second or two of a grant, with no relaunch needed.
 
 ### Accessibility
 
 This one powers the scroll direction inverter, Window Layout, the switcher, Dock Preview, Finder cut and paste and quit on close. If they do nothing, open System Settings, Privacy and Security, Accessibility and confirm Barforge is switched on. If you rebuilt the app yourself, its signature can shift and macOS may treat it as a different app, so remove the old Barforge entry with the minus button and grant it again. For steady local signing while you develop, see the [contributing guide](../CONTRIBUTING.md).
+
+### Input Monitoring
+
+Look here if a Logitech MX mouse shows up through its receiver but not over Bluetooth. First confirm that Barforge is switched on under Accessibility, which usually covers this too. If it is, open System Settings, Privacy and Security, Input Monitoring. If Barforge is listed there and switched off, switch it on.
 
 ### Screen Recording
 
@@ -140,6 +144,7 @@ To wipe Barforge's granted permissions and let macOS ask again from scratch, pic
 
   ```sh
   tccutil reset Accessibility de.foerther.barforge
+  tccutil reset ListenEvent de.foerther.barforge
   tccutil reset ScreenCapture de.foerther.barforge
   ```
 

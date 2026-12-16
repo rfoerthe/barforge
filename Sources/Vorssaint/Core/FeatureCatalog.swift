@@ -42,7 +42,7 @@ enum FeatureGroup: String, CaseIterable {
 
 /// System permissions surfaced by the hub's transparency portal.
 enum AppPermission: String, CaseIterable {
-    case accessibility, screenRecording, fullDiskAccess, filesAndFolders, notifications,
+    case accessibility, inputMonitoring, screenRecording, fullDiskAccess, filesAndFolders, notifications,
          automationFinder, audioCapture, microphone, camera, appManagement
 }
 
@@ -308,13 +308,17 @@ extension AppFeature {
         case .mouseAcceleration, .spacesOrder:
             return []
         case .scrollInverter, .scrollHorizontal, .scrollZoom, .focusFollowsMouse, .smoothScroll, .linearScroll, .scrollSpeed, .mouseNavigation, .mouseButtonShortcuts, .middleClick,
-             .keyboardDebounce, .textSnippets, .superKey, .mouseClickDebounce, .logitechMX,
+             .keyboardDebounce, .textSnippets, .superKey, .mouseClickDebounce,
              .dockClick, .windowMaximizer, .windowLayout,
              .autoQuit, .quitWindowProtection, .cleaningMode, .pastePlain, .radialMenu,
              // The bar reads other apps' menus and windows and types at the
              // caret, all of it through Accessibility.
              .commandBar:
             return [.accessibility]
+        // A mouse paired over Bluetooth is one device with its pointer, and
+        // macOS lets only apps with Input Monitoring open that. A receiver
+        // has an interface of its own for HID++ and needs neither.
+        case .logitechMX: return [.accessibility, .inputMonitoring]
         case .finderCutPaste: return [.accessibility, .automationFinder]
         case .finderRename: return [.accessibility]
         // Finder extension approval is handled in its settings section; file
@@ -551,6 +555,7 @@ extension AppPermission {
     var symbolName: String {
         switch self {
         case .accessibility: return "accessibility"
+        case .inputMonitoring: return "keyboard.badge.eye"
         case .screenRecording: return "rectangle.dashed.badge.record"
         case .fullDiskAccess: return "externaldrive.badge.person.crop"
         case .filesAndFolders: return "folder.badge.person.crop"

@@ -7,6 +7,7 @@ You can review or change every grant in System Settings, under Privacy and Secur
 | Permission | Optional | Powers |
 |---|---|---|
 | Accessibility | Yes | Scroll direction, Logitech MX mice, Window Layout, the app and window switcher, Dock Preview, Dock click to minimize, middle click, paste as plain text, Finder cut and paste, quit on close, and radial menu key actions |
+| Input Monitoring | Yes | Logitech MX mice over Bluetooth. Usually covered by Accessibility |
 | Screen Recording | Yes | Window previews, screenshots, copy text from screen, magnified color picking and screen recordings |
 | System Audio Recording | Yes | Volume mixer and system audio capture for recordings |
 | Microphone | Yes | Your voice in a screen recording, only when you turn it on |
@@ -34,9 +35,10 @@ You can review or change every grant in System Settings, under Privacy and Secur
 - **Finder cut and paste**, which steps in on ⌘X and ⌘V while Finder is in front.
 - **Quit on close**, which spots when an app's last window goes away.
 - **Logitech MX mice**, which turns the buttons, gestures and thumb wheel of
-  an MX Master 3, 3S or 4 into clicks, key combos and media keys. Talking to
-  the mouse itself through its receiver or Bluetooth needs no permission,
-  and a button set to a key action keeps its own job until access is granted.
+  an MX Master 3, 3S or 4 into clicks, key combos and media keys. A button
+  set to a key action keeps its own job until access is granted. Reaching the
+  mouse through its receiver needs no permission. Over Bluetooth it does, see
+  [Input Monitoring](#input-monitoring).
 - **Radial menu**, for wheel actions that press a key combo or a media key
   for you and for the optional side button trigger; opening apps, files and
   links with the keyboard shortcut alone needs nothing.
@@ -44,6 +46,18 @@ You can review or change every grant in System Settings, under Privacy and Secur
 **If you say no.** These features stay off. Barforge sees the moment you grant the permission and brings them to life with no relaunch.
 
 **Optional.** Yes. macOS shows its prompt the first time a feature needs it, and you can also grant it later in System Settings, under Privacy and Security, Accessibility.
+
+## Input Monitoring
+
+**Why it comes up.** Over Bluetooth, a mouse is a single device that carries both its pointer and the settings channel Logitech uses. macOS lets an app open a device like that only with Input Monitoring. A receiver offers the settings channel separately, so it needs no permission.
+
+**What uses it.** Logitech MX mice connected over Bluetooth. Barforge reads the mouse's own button and wheel messages, not what you type.
+
+**How to grant it.** Allow Accessibility. As long as Barforge has no entry of its own under Input Monitoring, macOS lets Accessibility count for both. An MX Master 3 needs Accessibility in any case: to macOS it is also a keyboard, and Input Monitoring alone does not let an app send anything to it. If Barforge is listed under Input Monitoring and switched off, that entry wins, so switch it on there.
+
+**If you say no.** The mouse keeps working as an ordinary mouse, and its settings in Barforge stay unavailable over Bluetooth. Connect it through its receiver instead.
+
+**Optional.** Yes.
 
 ## Screen Recording
 
