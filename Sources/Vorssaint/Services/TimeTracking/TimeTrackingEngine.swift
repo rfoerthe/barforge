@@ -168,6 +168,8 @@ struct TimeTrackingSnapshot: Equatable {
     var onIdle: Bool
     /// Free day: does the recorded time count (`nil`: no free day)?
     var counting: Bool?
+    /// Free day, all entries deleted: recording is off until "Record today".
+    var stopped: Bool
     var settings: TTSettings
     /// Status line, actions and time choices of the menu bar section.
     var menu: TTMenuModel
@@ -235,23 +237,10 @@ final class TimeTrackingEngine {
         let t = clock.now()
         tracker.rollOver(t)
         let restart = defaults.string(forKey: DefaultsKey.timeTrackingRestartState).flatMap(TTStatus.init(line:))
-        Self.restore(&tracker, status: restart, now: t, locked: probe.isScreenLocked)
+        // A break through "Pause work" of today comes back only while unlocked,
+        // work away from the Mac also while locked.
+        tracker.resumeActivity(restart, now: t, locked: probe.isScreenLocked)
         persist(t)
-    }
-
-    /// What ran before the restart (`menubar.rs` startup): a break through
-    /// "Pause work" on the same day comes back only while unlocked, work away
-    /// from the Mac on the same day also while locked. Otherwise recording
-    /// starts, or pauses as locked, or as manual when it cannot start.
-    static func restore(_ tracker: inout TTTracker, status: TTStatus?, now: TTDateTime, locked: Bool) {
-        if case let .away(since, activity) = status, since <= now, since.date == now.date {
-            tracker.restoreAway(since: since, activity: activity)
-        } else if case let .onBreak(since) = status, !locked, since <= now, since.date == now.date {
-            tracker.restoreBreak(since: since)
-        } else if locked || !tracker.start(now) {
-            tracker.pauseReason = locked ? .locked : .manual
-            tracker.pausedSince = now
-        }
     }
 
     /// The state for the display.
@@ -262,7 +251,8 @@ final class TimeTrackingEngine {
         return TimeTrackingSnapshot(date: t.date, status: tracker.status(t), today: today,
                                     pausesToday: pauses, isRunning: tracker.isRunning,
                                     onBreak: tracker.onBreak, onAway: tracker.onAway, onIdle: tracker.onIdle,
-                                    counting: tracker.counting(t.date), settings: tracker.settings,
+                                    counting: tracker.counting(t.date),
+                                    stopped: tracker.freeDay(t.date) == .stopped, settings: tracker.settings,
                                     menu: TTMenu.model(tracker, now: t, info: today, pauses: pauses,
                                                        texts: tracker.texts, menu: menuTexts()))
     }
@@ -449,20 +439,41 @@ final class TimeTrackingEngine {
     /// running state is saved first, then the day is edited, read back and
     /// merged with what runs (`tracker.rs` `replace_days`). Errors of the edit
     /// itself are thrown; nothing changed then.
-    func editDay(_ date: TTDate, _ change: (inout TTDay) throws -> Void) throws {
-        try changeStore { store, t in try store.editDay(date, now: t, change) }
+    ///
+    /// `change` returns what should run again afterwards, for undo and redo
+    /// (see `TTCorrections.applyHistory`): a break or work away from the Mac
+    /// goes on as before, `.running` ends work away from the Mac whose entry
+    /// the edit already deleted.
+    func editDay(_ date: TTDate, _ change: (inout TTDay, TTStatus?) throws -> TTStatus?) throws {
+        var restore: TTStatus?
+        let stopped = tracker.freeDay(clock.now().date) == .stopped
+        try changeStore({ store, t in
+            let status = tracker.status(t)
+            try store.editDay(date, now: t) { restore = try change(&$0, status) }
+        }, taken: { tracker, t, locked in
+            if restore == .running {
+                tracker.discardAway(t, locked: locked)
+            } else if restore != nil || (stopped && tracker.freeDay(t.date) != .stopped) {
+                tracker.resumeActivity(restore, now: t, locked: locked)
+            }
+        })
     }
+
+    /// What recording does right now (the snapshot can be a tick old).
+    func status() -> TTStatus { tracker.status(begin()) }
 
     /// Changes the database some other way (an import) and takes it over,
     /// like `editDay`: the running state is saved first and merged back after,
     /// all at the same moment, so nothing of the change is written over.
+    /// `taken` runs once the tracker has read the change back.
     @discardableResult
-    func changeStore<T>(_ change: (TimeTrackingStore, TTDateTime) throws -> T) throws -> T {
+    func changeStore<T>(_ change: (TimeTrackingStore, TTDateTime) throws -> T,
+                        taken: (inout TTTracker, TTDateTime, Bool) -> Void = { _, _, _ in }) throws -> T {
         let t = begin()
         tracker.rollOver(t)
         persist(t)
         let result = try change(store, t)
-        reload(t)
+        if reload(t) { taken(&tracker, t, probe.isScreenLocked) }
         persist(t)
         return result
     }

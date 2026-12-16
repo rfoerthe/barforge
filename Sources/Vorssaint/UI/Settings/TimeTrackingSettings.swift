@@ -573,6 +573,9 @@ struct TimeTrackingSettings: View {
             message += result.backup.map { String(format: strings.takeOverBackupFormat, $0.path) }
                 ?? strings.takeOverNoBackup
             takeOverReport = TimeTrackingSettingsReport(title: strings.takeOverDoneTitle, message: message)
+        } catch TimeTrackingTagwerkImport.Failure.encrypted {
+            takeOverReport = TimeTrackingSettingsReport(title: strings.takeOverFailedTitle,
+                                                        message: strings.takeOverEncrypted)
         } catch {
             takeOverReport = TimeTrackingSettingsReport(title: strings.takeOverFailedTitle,
                                                         message: String(describing: error))

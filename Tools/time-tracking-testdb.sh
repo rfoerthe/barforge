@@ -16,10 +16,9 @@
 # Tools/time-tracking-testdata.py) and are generated anew on every call, together
 # with their Markdown source build/testdata/testdata.md and the generator's report
 # build/testdata/report.txt (build/ is not in the repository). They hold work away
-# from the Mac and rule violations, about 10 % days with more than 6 h without a
-# break, holidays, 30 vacation days and 6 days of time off in lieu a year as
-# absences, a day of special leave every six months and 4-6 h of work on the
-# Saturday of the week before.
+# from the Mac, absences, rule violations, four weeks with other working-time rules
+# and fixed cases for corrections: breaks within meetings, changed locks, work
+# outside working hours, start and end set by hand (the report names their days).
 #
 # Database: ~/Library/Application Support/<bundle id>/TimeTracking/timetracking.db
 #   BARFORGE_BUNDLE_ID  bundle id of the app (default de.foerther.barforge.dev, the

@@ -511,6 +511,7 @@ if (( TEST )); then
         Sources/Vorssaint/Core/TimeTracking/TTGlyphs.swift
         Sources/Vorssaint/Core/TimeTracking/TTSettingsModel.swift
         Sources/Vorssaint/Core/TimeTracking/TTEdits.swift
+        Sources/Vorssaint/Core/TimeTracking/RecordsTime.swift
         Sources/Vorssaint/Core/TimeTracking/TTRecords.swift
         Sources/Vorssaint/Core/TimeTracking/TTWeekLayout.swift
         Sources/Vorssaint/Services/SQLite/SQLiteDatabase.swift

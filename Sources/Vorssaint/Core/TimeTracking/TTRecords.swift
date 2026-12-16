@@ -328,13 +328,13 @@ enum TTRecords {
         let week = st.balance(days, from: weekStart, to: today, today: today)
         let month = st.balance(days, from: monthStart(today), to: monthEnd(today), today: today)
         let todayDay = days.first { $0.date == today }
-        let begin = recs.first { $0.rec.date == today }.map { x in
-            String(format: x.day.start != nil ? s.startManualFormat : s.startFormat, TTFormat.clock(x.rec.firstStart))
+        let begin = todayDay?.reportBounds(st).start.map { at in
+            String(format: todayDay?.start == at ? s.startManualFormat : s.startFormat, TTFormat.clock(at))
         }
         let todayTarget = st.dayTarget(today, absence: todayDay?.absence)
         let target = String(format: s.targetFormat, TTExport.hoursMinutesUnit(todayTarget))
         let todayDetail: String
-        if let begin, todaySum.count > 0 {
+        if let begin {
             todayDetail = todayTarget > 0 ? begin + s.detailSeparator + target : begin
         } else {
             todayDetail = todayTarget > 0 ? target : s.notAWorkday
@@ -424,24 +424,53 @@ enum TTRecords {
         return effect
     }
 
-    /// Note below the start of work (`auto`: first unlock and last lock
-    /// within the frame; `inFrame`: the first unlock lies outside the frame).
-    static func startNote(future: Bool, uncounted: Bool, auto: (from: Int, to: Int)?, inFrame: Bool,
-                          _ s: TimeTrackingRecordsStrings) -> String {
-        if future { return s.futureText }
-        if uncounted { return s.uncountedNote }
-        guard let auto else { return s.startNoteNone }
-        return String(format: s.startNoteFormat, inFrame ? s.inFrameSuffix : "", TTFormat.clock(auto.from))
+    /// That an activity lies before the start or after the end of work that
+    /// is set, below the figures of the day (empty: none does) (`activity_hint`).
+    static func activityHint(_ day: TTDay, settings: TTSettings, _ s: TimeTrackingRecordsStrings) -> String {
+        let actual = day.reportBounds(settings)
+        let bounds = day.editBounds(settings)
+        var hints: [String] = []
+        if let first = actual.start, let start = bounds.start, first < start {
+            hints.append(String(format: s.activityBeforeFormat, TTFormat.clock(first)))
+        }
+        if let last = actual.end, let end = bounds.end, last > end {
+            hints.append(String(format: s.activityAfterFormat, TTFormat.clock(last)))
+        }
+        return hints.joined(separator: " ")
     }
 
-    /// Note below the end of work (`manualToday`: today without a manual end).
-    static func endNote(future: Bool, uncounted: Bool, auto: (from: Int, to: Int)?, inFrame: Bool,
-                        openToday: Bool, _ s: TimeTrackingRecordsStrings) -> String {
+    /// Note below the start of work on the day `date`: the first unlock and
+    /// that only time within the frame counts.
+    static func startNote(_ date: TTDate, day: TTDay?, future: Bool, settings: TTSettings, _ texts: TimeTrackingTexts,
+                          _ s: TimeTrackingRecordsStrings) -> String {
         if future { return s.futureText }
-        if uncounted { return s.uncountedNote }
-        guard let auto else { return s.endNoteNone }
-        if openToday { return s.endNoteToday }
-        return String(format: s.endNoteFormat, inFrame ? s.inFrameSuffix : "", TTFormat.clock(auto.to))
+        if day?.uncounted ?? false { return s.uncountedNote }
+        let rules = settings.rules(date)
+        guard let auto = day?.autoBounds(settings) else { return String(format: s.frameNoteFormat, rules.frameText(texts)) }
+        if let counted = day?.autoBoundsInFrame(settings), counted.from > auto.from {
+            return String(format: s.startNoteBeforeFrameFormat, TTFormat.clock(auto.from), TTFormat.clock(rules.frameFrom))
+        }
+        return String(format: s.startNoteFormat, TTFormat.clock(auto.from), rules.frameText(texts))
+    }
+
+    /// Note below the end of work: the last lock, or during "Pause work" the
+    /// latest end (`breakStart`). `today`: the day is today.
+    static func endNote(_ date: TTDate, day: TTDay?, future: Bool, today: Bool, breakStart: Int?, settings: TTSettings,
+                        _ texts: TimeTrackingTexts, _ s: TimeTrackingRecordsStrings) -> String {
+        if future { return s.futureText }
+        if day?.uncounted ?? false { return s.uncountedNote }
+        let frame = settings.rules(date).frameText(texts)
+        var text: String
+        if let breakStart, today {
+            text = String(format: s.endNoteBreakFormat, TTFormat.clock(breakStart))
+        } else if let auto = day?.autoBounds(settings) {
+            text = today && day?.end == nil ? s.endNoteToday
+                : String(format: s.endNoteFormat, TTFormat.clock(auto.to), frame)
+        } else {
+            text = String(format: s.frameNoteFormat, frame)
+        }
+        if !today && !(day?.locksEntries ?? false) { TTSentence.append(s.midnightHint, to: &text) }
+        return text
     }
 
     // MARK: Export

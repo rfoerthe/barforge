@@ -5,10 +5,9 @@ import Foundation
 
 /// A warning about a rule violation (`rules.rs` `Warning`).
 ///
-/// Breaks, maximum hours and rest are checked twice: with the counted working
-/// time and, if that finds nothing, with the actual time including the time
-/// outside the working-time frame (`TTDay.actualSpans`); `outside` says the
-/// violation only arises with that uncounted time.
+/// Breaks, maximum hours and rest are checked with the actual work, including
+/// what lies outside the working-time frame (`TTDay.actualSpans`); `outside`
+/// says the check took in such time, which does not count.
 enum TTWarning: Hashable, Sendable {
     /// Too little break for the working time (`required` seconds prescribed).
     case breaks(required: Int, outside: Bool)
@@ -29,8 +28,8 @@ enum TTWarning: Hashable, Sendable {
     case freeWeekday(counted: Bool)
 
     func text(_ texts: TimeTrackingTexts) -> String {
-        // The violation only arises with time that does not count: say so, or
-        // the warning does not fit the working time shown.
+        // The check takes in time outside the frame: say so, or the warning
+        // does not fit the working time shown.
         func with(_ outside: Bool) -> String { outside ? texts.warningOutsideSuffix : "" }
         switch self {
         case let .breaks(required, outside):
@@ -54,9 +53,8 @@ enum TTWarning: Hashable, Sendable {
     /// `00:00–00:24 Uhr`, `06:30–07:00 und 22:00–23:15 Uhr`, or with many
     /// spans `4 Zeiträume (1:05 Std.)` (`rules.rs` `fmt_spans`).
     static func spansText(_ spans: [TTSpan], _ texts: TimeTrackingTexts) -> String {
-        // Rounded to whole minutes (23:59:59 becomes 24:00).
-        func round(_ t: Int) -> String { TTFormat.clock((t + 30) / 60 * 60) }
-        let parts = spans.map { "\(round($0.from))–\(round($0.to))" }
+        // The same minute as in the time field and on the block in the week.
+        let parts = spans.map { "\(TTFormat.clock($0.from))–\(TTFormat.clock($0.to))" }
         switch parts.count {
         case 0: return ""
         case 1: return String(format: texts.spansOneFormat, parts[0])
@@ -65,7 +63,7 @@ enum TTWarning: Hashable, Sendable {
                           parts[parts.count - 1])
         default:
             return String(format: texts.spansManyFormat, parts.count,
-                          TTFormat.duration(spans.reduce(0) { $0 + $1.len }, texts))
+                          TTFormat.duration(spans.reduce(0) { $0 + TTSpan.shownLen(from: $1.from, to: $1.to) }, texts))
         }
     }
 
@@ -124,32 +122,24 @@ enum TTWarning: Hashable, Sendable {
         return out
     }
 
-    /// Breaks, stretch and maximum hours of the day `days[index]` (counted,
-    /// then with the time outside the frame), and its rest since the last day
-    /// with work (`spans`/`actual`: its counted and actual blocks).
+    /// Breaks, stretch and maximum hours of the day `days[index]` and its rest
+    /// since the last day with work, all by the actual work (`spans`/`actual`:
+    /// its counted and actual blocks).
     private static func legalWarnings(_ days: [TTDay], index idx: Int, spans: [TTSpan], actual: [TTSpan],
                                       settings s: TTSettings) -> [TTWarning] {
         let date = days[idx].date
-        let counted = legalChecks(spans, outside: false)
-        let withOutside = actual == spans ? [nil, nil, nil] : legalChecks(actual, outside: true)
-        var out = zip(counted, withOutside).compactMap { $0 ?? $1 }
-        // Rest since the end of the last day with work, counted or actual.
-        func rest(_ first: TTSpan?, _ previous: (date: TTDate, end: Int)?) -> Int? {
-            guard let first, let previous else { return nil }
-            return date.days(since: previous.date) * TTLimits.dayEnd + first.from - previous.end
-        }
-        let before = days[..<idx].reversed()
-        let countedPrevious = before.lazy.compactMap { d -> (date: TTDate, end: Int)? in
-            guard let r = d.record(s), r.workSecs > 0 else { return nil }
-            return (d.date, r.lastEnd)
+        var out = legalChecks(actual, outside: actual != spans).compactMap { $0 }
+        // The previous working day can lie outside the frame altogether.
+        guard let first = actual.first else { return out }
+        let previous = days[..<idx].reversed().lazy.compactMap { d in
+            d.actualSpans(s).last.map { (day: d, end: $0.to) }
         }.first
-        let actualPrevious = before.lazy.compactMap { d -> (date: TTDate, end: Int)? in
-            d.actualSpans(s).last.map { (d.date, $0.to) }
-        }.first
-        if let r = rest(spans.first, countedPrevious), r < TTLimits.minRest {
-            out.append(.rest(rest: r, outside: false))
-        } else if let r = rest(actual.first, actualPrevious), r < TTLimits.minRest {
-            out.append(.rest(rest: r, outside: true))
+        if let (previousDay, end) = previous {
+            let rest = date.days(since: previousDay.date) * TTLimits.dayEnd + first.from - end
+            if rest < TTLimits.minRest {
+                let outside = spans.first?.from != first.from || previousDay.spans(s).last?.to != end
+                out.append(.rest(rest: rest, outside: outside))
+            }
         }
         return out
     }

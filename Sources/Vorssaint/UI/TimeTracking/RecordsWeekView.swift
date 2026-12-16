@@ -22,7 +22,7 @@ struct RecordsWeekView: View {
     }
 }
 
-/// ‹ ›, Today, whole working hours, the week's title, its warnings and its
+/// ‹ ›, Today, the whole day, the week's title, its warnings and its
 /// working time, breaks and balance.
 private struct RecordsWeekBar: View {
     @ObservedObject var model: RecordsModel
@@ -404,10 +404,11 @@ final class RecordsWeekGridView: NSView, NSViewToolTipOwner {
         ctx.clearable = day?.hasEntries ?? false
         if let day, !day.locksEntries, let free = day.freeDay { ctx.counting = free.counts }
         ctx.edges = c.edges
-        // Start on the first block, end on the last (or at the edge).
+        // Start on the block it lies in, end likewise (or at the edge).
         let zones = TTWeekLayout.edgeRects(geo, data)
-        let work = c.blocks.filter { $0.kind == .work }
-        for (bound, block) in [(TTEditBound.start, work.first), (.end, work.last)] {
+        let first = c.edges.flatMap { e in c.blocks.first { $0.from <= e.start && e.start < $0.to } }
+        let last = c.edges.flatMap { e in c.blocks.first { $0.from < e.end && e.end <= $0.to } }
+        for (bound, block) in [(TTEditBound.start, first), (.end, last)] {
             guard let zone = zones.first(where: { $0.col == col && $0.bound == bound })?.rect else { continue }
             let onBlock = block.map { geo.blockRect(col, $0).contains(p) } ?? false
             if onBlock || zone.contains(p) { ctx.bounds.append(bound) }
@@ -418,6 +419,7 @@ final class RecordsWeekGridView: NSView, NSViewToolTipOwner {
         if ctx.work == nil, let at = geo.secs(at: p.y) {
             ctx.preset = TTWeekLayout.freePreset(c, at: at, now: snap.now, minWork: snap.settings.minWork)
         }
+        if let day, let at = geo.secs(at: p.y) { ctx.pause = TTWeekLayout.breakAction(day, c, at: at, snap) }
         return ctx
     }
 
@@ -546,7 +548,7 @@ final class RecordsWeekGridView: NSView, NSViewToolTipOwner {
         guard let snap = data.snap else { return }
         let geo = self.geo
         let limit = TTWeekLayout.freeLimit(g.date, now: snap.now)
-        guard let limits = TTWeekLayout.dragLimits(g.edges, g.bound, snap.settings.rules(g.date), limit: limit,
+        guard let limits = TTWeekLayout.dragLimits(g.edges, g.bound, limit: limit,
                                                    grid: (geo.h0 * 3600, geo.h1 * 3600)) else {
             drag = g
             return
@@ -622,8 +624,7 @@ final class RecordsWeekGridView: NSView, NSViewToolTipOwner {
     /// grid. `false` when it goes no further.
     private func nudge(_ date: TTDate, _ bound: TTEditBound, later: Bool) -> Bool {
         guard let snap = data.snap, let e = column(of: date)?.edges,
-              let limits = TTWeekLayout.dragLimits(e, bound, snap.settings.rules(date),
-                                                   limit: TTWeekLayout.freeLimit(date, now: snap.now),
+              let limits = TTWeekLayout.dragLimits(e, bound, limit: TTWeekLayout.freeLimit(date, now: snap.now),
                                                    grid: (0, TTLimits.dayEnd)),
               let at = TTWeekLayout.nudgeValue(e.get(bound).value, later: later, limits: limits) else { return false }
         if let change = TTWeekLayout.dragResult(e, bound, at: at) { setBound(date, bound, change.value) }
@@ -633,7 +634,7 @@ final class RecordsWeekGridView: NSView, NSViewToolTipOwner {
     // MARK: Dialogs
 
     /// A time field for `secs` on the day `date` (hours and minutes with arrows).
-    private static func timeField(_ date: TTDate, _ secs: Int) -> NSDatePicker {
+    static func timeField(_ date: TTDate, _ secs: Int) -> NSDatePicker {
         let picker = NSDatePicker()
         picker.datePickerStyle = .textFieldAndStepper
         picker.datePickerElements = .hourMinute
@@ -649,23 +650,40 @@ final class RecordsWeekGridView: NSView, NSViewToolTipOwner {
     private func showBoundDialog(_ date: TTDate, _ bound: TTEditBound) {
         guard let window, window.attachedSheet == nil, let e = column(of: date)?.edges else { return }
         let t = self.t
-        let field = Self.timeField(date, e.get(bound).value)
+        let (value, auto, _) = e.get(bound)
+        let today = date == now.date
+        let field = Self.timeField(date, value)
         let title = bound == .start ? t.records.editSetStart : t.records.editSetEnd
-        var text = bound == .start ? t.week.startDialogText : t.week.endDialogText
-        if date == now.date && bound == .end { text += t.week.endDialogToday }
+        var info = String(format: t.week.dialogInfoFormat, TTWeekLayout.shortDay(date, t),
+                          bound == .start ? t.week.startDialogText : t.week.endDialogText)
+        // The dialog edits the bound that is set. An earlier or later entry
+        // stays on its own until something really changes.
+        if let auto, bound == .start || !e.running {
+            info += String(format: bound == .start ? t.week.startDialogAutoFormat : t.week.endDialogAutoFormat,
+                           TTFormat.clock(auto))
+        }
+        if bound == .end && !today { TTSentence.append(t.records.midnightHint, to: &info) }
+        if bound == .end && today {
+            if let since = e.pause {
+                field.maxDate = RecordsTime.date(date, since)
+                TTSentence.append(String(format: t.week.endLimitedByBreakFormat, TTFormat.clock(since)), to: &info)
+            } else {
+                info += t.week.endDialogToday
+            }
+        }
         let alert = NSAlert()
         alert.messageText = title
-        alert.informativeText = String(format: t.week.dialogInfoFormat, TTWeekLayout.shortDay(date, t), text)
+        alert.informativeText = info
         alert.addButton(withTitle: t.week.apply)
         alert.addButton(withTitle: t.records.cancel).keyEquivalent = "\u{1b}"
         alert.accessoryView = field
         alert.layout()
         alert.window.initialFirstResponder = field
         alert.beginSheetModal(for: window) { [weak self] response in
-            guard response == .alertFirstButtonReturn, let self, let snap = self.data.snap else { return }
-            let at = RecordsTime.secs(field.dateValue)
+            guard response == .alertFirstButtonReturn, let self, self.data.snap != nil else { return }
+            let at = RecordsTime.endSecs(field.dateValue, pastDay: bound == .end && !today)
             let limit = TTWeekLayout.freeLimit(date, now: self.inputNow)
-            switch TTWeekLayout.dialogResult(e, bound, at: at, snap.settings.rules(date), limit: limit, t) {
+            switch TTWeekLayout.dialogResult(e, bound, at: at, limit: limit, t) {
             case let .failure(refusal): self.model?.showSheetLater(title, refusal.text)
             case let .success(change?): self.setBound(date, bound, change.value)
             case .success(nil): break
@@ -720,7 +738,10 @@ final class RecordsWeekGridView: NSView, NSViewToolTipOwner {
 
         let alert = NSAlert()
         alert.messageText = t.records.editAddWork
-        alert.informativeText = String(format: t.week.workDialogTextFormat, TTWeekLayout.shortDay(date, t))
+        let pastDay = date < now.date
+        var info = String(format: t.week.workDialogTextFormat, TTWeekLayout.shortDay(date, t))
+        if pastDay { TTSentence.append(t.records.midnightHint, to: &info) }
+        alert.informativeText = info
         if error != nil { alert.alertStyle = .warning }
         alert.addButton(withTitle: t.records.add)
         alert.addButton(withTitle: t.records.cancel).keyEquivalent = "\u{1b}"
@@ -731,7 +752,7 @@ final class RecordsWeekGridView: NSView, NSViewToolTipOwner {
             guard response == .alertFirstButtonReturn, let self, let model = self.model else { return }
             let activity = TTActivity.all.indices.contains(reason.indexOfSelectedItem)
                 ? TTActivity.all[reason.indexOfSelectedItem] : .meeting
-            let (f, to) = (RecordsTime.secs(from.dateValue), RecordsTime.secs(to.dateValue))
+            let (f, to) = (RecordsTime.secs(from.dateValue), RecordsTime.endSecs(to.dateValue, pastDay: pastDay))
             let pauses = model.day(date)?.pauses(model.settings) ?? []
             let limit = TTWeekLayout.freeLimit(date, now: self.inputNow)
             switch TTWeekLayout.workInput(from: f, to: to, preset: preset, pauses: pauses,
@@ -822,9 +843,17 @@ final class RecordsWeekGridView: NSView, NSViewToolTipOwner {
         case .clearDay: model?.confirmClearDay(date)
         case .removeWork:
             if let work = ctx.work {
-                model?.save(date, .cutWork(work.block.from, work.block.to), rebuild: true)
+                model?.removeWork(date, work.block)
                 reload()
             }
+        case .editBreak, .removeBreak, .bookBreak:
+            guard let pause = ctx.pause else { return }
+            switch (action, pause) {
+            case let (.removeBreak, .edit(p)): model?.breakAction(date, .remove(p))
+            case let (.bookBreak, .edit(p)): model?.breakAction(date, .book(p))
+            default: model?.breakAction(date, pause)
+            }
+            reload()
         case let .change(bound): showBoundDialog(date, bound)
         case let .reset(bound): setBound(date, bound, nil)
         }
@@ -1065,7 +1094,7 @@ final class RecordsWeekGridView: NSView, NSViewToolTipOwner {
             // missing target in red (otherwise a dash).
             let total = TTWeekLayout.headerTotal(c, t)
             let totalColor: NSColor = warn ? orange
-                : (c.workSecs == 0 && c.absence == nil && c.missing != nil) ? TimeTrackingPalette.balance(-(c.missing ?? 0))
+                : (!c.hasWork && c.absence == nil && c.missing != nil) ? TimeTrackingPalette.balance(-(c.missing ?? 0))
                 : secondary
             let totalRect = CGRect(x: x + 2, y: 24, width: geo.colWidth(i) - 4, height: 15)
             // Next to it the breaks with a cup, when there is room.
@@ -1075,7 +1104,7 @@ final class RecordsWeekGridView: NSView, NSViewToolTipOwner {
             let (w1, w2) = (Self.width(total, a), Self.width(pause, pa))
             let cupWidth = (cup?.size.width).map { $0 + 3 } ?? 0
             let width = w1 + 12 + cupWidth + w2
-            if c.workSecs > 0 && width <= totalRect.width {
+            if c.hasWork && width <= totalRect.width {
                 let tx = (x + (geo.colWidth(i) - width) / 2).rounded()
                 Self.text(total, in: CGRect(x: tx, y: 24, width: w1, height: 15), a)
                 var px = tx + w1 + 12
@@ -1125,9 +1154,12 @@ final class RecordsWeekGridView: NSView, NSViewToolTipOwner {
             let tint = work ? accent.withAlphaComponent(b.running ? 0.13 : 0.22) : orange.withAlphaComponent(0.16)
             let bar = work ? accent : orange
             Self.roundFill(bx.rect, 4, tint)
-            // Work away from the Mac hatched.
-            if b.kind == .work {
-                for m in manual { Self.hatch(geo.spanRect(bx.col, m.span), accent.withAlphaComponent(0.35)) }
+            // Work away from the Mac hatched, also outside the frame.
+            func within(_ m: TTWeekManual) -> TTSpan {
+                TTSpan(Swift.max(m.span.from, b.from), Swift.min(m.span.to, b.to))
+            }
+            if b.kind != .freeDay {
+                for m in manual { Self.hatch(geo.spanRect(bx.col, within(m)), bar.withAlphaComponent(0.35)) }
             }
             // A coloured edge on the left, as with appointments in Calendar.
             Self.roundFill(CGRect(x: bx.rect.minX, y: bx.rect.minY, width: 3, height: bx.rect.height), 1.5, bar)
@@ -1144,11 +1176,11 @@ final class RecordsWeekGridView: NSView, NSViewToolTipOwner {
                 }
             }
             // The kind of work away from the Mac light in the hatching, when there is room.
-            if b.kind == .work {
+            if b.kind != .freeDay {
                 let taken = bx.pieces.map(\.hitRect)
                 for m in manual {
                     let text = TTWeekLayout.workLabel(m.note, t)
-                    if let at = TTWeekLayout.workLabelRect(geo.spanRect(bx.col, m.span), taken: taken,
+                    if let at = TTWeekLayout.workLabelRect(geo.spanRect(bx.col, within(m)), taken: taken,
                                                            width: Self.width(text, workAttrs)) {
                         Self.text(text, in: at, workAttrs)
                     }
@@ -1396,11 +1428,12 @@ final class RecordsWeekGridView: NSView, NSViewToolTipOwner {
             }
             let element = NSAccessibilityElement.element(withRole: .staticText, frame: onScreen(rect), label: item.text,
                                                          parent: self)
-            // First and last block: the start and end of work as actions.
+            // The blocks with the start and end of work carry them as actions.
             let c = data.cols[item.col]
             if case let .span(sp) = item.part, let e = c.edges, let ax = element as? NSAccessibilityElement {
-                let work = c.blocks.filter { $0.kind == .work }
-                let bounds = [(TTEditBound.start, work.first?.span == sp), (.end, work.last?.span == sp)]
+                let work = c.blocks.contains { $0.kind != .freeDay && $0.span == sp }
+                let bounds = [(TTEditBound.start, work && sp.from <= e.start && e.start < sp.to),
+                              (.end, work && sp.from < e.end && e.end <= sp.to)]
                     .filter { bound, on in on && zones.contains { $0.col == item.col && $0.bound == bound } }
                     .map(\.0)
                 if !bounds.isEmpty { ax.setAccessibilityCustomActions(boundActions(c.date, bounds, e, t)) }

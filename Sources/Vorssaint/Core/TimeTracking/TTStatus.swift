@@ -18,11 +18,28 @@ enum TTStatus: Hashable, Sendable {
     case away(since: TTDateTime, activity: TTActivity)
     /// Outside the working-time frame: nothing counts.
     case outside
+    /// Recording runs outside the working-time frame: nothing counts yet.
+    case outsideRunning
     /// Free day without "Record today": recorded, but not counted.
     case freeDay
     case closed
     /// Absent all day today (vacation, sick …): nothing is recorded.
     case absent
+
+    /// Is work time running right now (recorded or away from the Mac)?
+    var running: Bool {
+        switch self {
+        case .running, .outsideRunning, .away: return true
+        default: return false
+        }
+    }
+
+    /// During "Pause work" the start of the break is the latest end of work
+    /// (seconds since midnight, only for a break of the day `date`).
+    func breakStart(_ date: TTDate) -> Int? {
+        if case let .onBreak(since) = self, since.date == date { return since.secs }
+        return nil
+    }
 
     /// `running`, `break 2026-11-17T12:03:09`, `away 2026-11-17T12:03:09 call` …
     var line: String {
@@ -32,6 +49,7 @@ enum TTStatus: Hashable, Sendable {
         case let .onBreak(since): return "break \(since.iso)"
         case let .away(since, activity): return "away \(since.iso) \(activity.key)"
         case .outside: return "outside"
+        case .outsideRunning: return "outside running"
         case .freeDay: return "free"
         case .closed: return "closed"
         case .absent: return "absent"
@@ -51,7 +69,7 @@ enum TTStatus: Hashable, Sendable {
         case "away":
             guard words.count > 1, let since = TTDateTime(iso: words[1]) else { return nil }
             self = .away(since: since, activity: TTActivity.from(key: words.count > 2 ? words[2] : ""))
-        case "outside": self = .outside
+        case "outside": self = words.count > 1 && words[1] == "running" ? .outsideRunning : .outside
         case "free": self = .freeDay
         case "closed": self = .closed
         case "absent": self = .absent

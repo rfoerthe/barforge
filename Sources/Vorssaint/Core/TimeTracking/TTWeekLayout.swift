@@ -41,6 +41,8 @@ struct TTWeekSnapshot: Hashable, Sendable {
     var now: TTDateTime
     /// Is recording running right now?
     var running: Bool
+    /// Start of a running "Pause work" today; it only limits the end of work.
+    var pause: Int?
 }
 
 /// What a block in the calendar is.
@@ -62,6 +64,10 @@ enum TTWeekNote: Hashable, Sendable {
     /// Work away from the Mac in the block (the part that counts) and its note.
     case away(TTSpan, String)
     case endManual
+    /// An activity before the start of work that is set (at this time).
+    case beforeStart(Int)
+    /// An activity after the end of work that is set.
+    case afterEnd(Int)
 
     func text(_ t: TTWeekTexts) -> String {
         let w = t.week
@@ -73,6 +79,8 @@ enum TTWeekNote: Hashable, Sendable {
             let suffix = note.isEmpty ? "" : String(format: w.noteAwaySuffixFormat, note)
             return String(format: w.noteAwayFormat, TTFormat.clock(span.from), TTFormat.clock(span.to), suffix)
         case .endManual: return w.noteEndManual
+        case let .beforeStart(at): return String(format: w.noteBeforeStartFormat, TTFormat.clock(at))
+        case let .afterEnd(at): return String(format: w.noteAfterEndFormat, TTFormat.clock(at))
         }
     }
 
@@ -97,7 +105,7 @@ struct TTWeekBlock: Hashable, Sendable {
 
 /// Work away from the Mac in a column (`week_view.rs` `Manual`).
 struct TTWeekManual: Hashable, Sendable {
-    /// The part that counts (hatched).
+    /// The part that shows, hatched also outside the frame.
     var span: TTSpan
     /// The entered block it comes from (removed when deleting).
     var block: TTSpan
@@ -115,9 +123,11 @@ struct TTWeekEdges: Hashable, Sendable {
     var manualEnd: Bool
     /// The last block still runs: its end is "now", no end of work.
     var running: Bool
+    /// Start of a running "Pause work" today: the latest end of work.
+    var pause: Int?
 
     init(start: Int, end: Int, autoStart: Int?, autoEnd: Int?, manualStart: Bool, manualEnd: Bool,
-         running: Bool) {
+         running: Bool, pause: Int? = nil) {
         self.start = start
         self.end = end
         self.autoStart = autoStart
@@ -125,6 +135,7 @@ struct TTWeekEdges: Hashable, Sendable {
         self.manualStart = manualStart
         self.manualEnd = manualEnd
         self.running = running
+        self.pause = pause
     }
 
     /// Shown value, value without the manual entry, and whether it is set by hand.
@@ -145,10 +156,12 @@ struct TTWeekColumn: Hashable, Sendable {
     var pauseSecs = 0
     /// Rule violations.
     var warnings: [TTWarning] = []
-    /// Work away from the Mac that counts (hatched, clickable).
+    /// Work away from the Mac (hatched, clickable).
     var manual: [TTWeekManual] = []
     /// Breaks between the blocks (clickable).
     var gaps: [TTSpan] = []
+    /// The same breaks with their parts, and manual ones without effect.
+    var pauses: [TTPause] = []
     var absence: TTAbsence?
     /// Workday without working time and absence that still counts its target
     /// (see `TTSettings.missingWorkdays`): the target missing in the balance.
@@ -156,12 +169,20 @@ struct TTWeekColumn: Hashable, Sendable {
     /// Whole-day absence: work away from the Mac can neither be entered nor
     /// deleted until the absence is "None" (see `TTDay.locksEntries`).
     var locked = false
-    /// Start and end of work (only with working time).
+    /// Start and end of work (only with work).
     var edges: TTWeekEdges?
 
     init(date: TTDate) {
         self.date = date
     }
+
+    /// Where the break `gap` comes from.
+    func pauseOrigin(_ gap: TTSpan) -> TTPauseOrigin {
+        pauses.first { $0.span == gap }?.origin ?? .automatic
+    }
+
+    /// Is there a block that counts (also one under a minute)?
+    var hasWork: Bool { blocks.contains { $0.kind == .work && $0.to > $0.from } }
 }
 
 /// What a dragged bound saves (`week_view.rs`: `Some(None)` and `Some(Some(at))`).
@@ -213,7 +234,7 @@ struct TTWeekModel {
     var hours: (from: Int, to: Int) = (7, 22)
     /// Width of the columns relative to each other (see `TTWeekLayout.columnWeights`).
     var weights: [Double] = Array(repeating: 1, count: 7)
-    /// Show the whole working-time frame instead of only this week's working time.
+    /// Show all 24 hours instead of only this week's working time.
     var fullFrame = false
 
     init(snap: TTWeekSnapshot? = nil, monday: TTDate, fullFrame: Bool = false) {
@@ -251,6 +272,8 @@ struct TTWeekContext: Hashable, Sendable {
     var work: TTWeekWorkHit?
     /// Free area under the pointer: the preset for work away from the Mac.
     var preset: TTSpan?
+    /// What goes with a break here: enter one, or change or remove this one.
+    var pause: TTBreakAction?
     /// Time under the pointer (to copy).
     var time: TTWeekTimeHit?
     /// The absence can be changed (`current`: the entered one).
@@ -299,6 +322,10 @@ struct TTWeekTimeHit: Hashable, Sendable {
 /// An entry of the context menu.
 enum TTWeekMenuAction: Hashable, Sendable {
     case openDay, copyTime, addWork, toggleCounting, absence, clearDay, removeWork
+    /// The action of `TTWeekContext.pause` itself: enter, change or (when
+    /// nothing else goes) remove.
+    case editBreak
+    case removeBreak, bookBreak
     case change(TTEditBound)
     case reset(TTEditBound)
 }
@@ -440,8 +467,6 @@ enum TTWeekLayout {
     static let dragSlop: CGFloat = 3
     /// This close to the recorded value the edge snaps there (points).
     static let magnet: CGFloat = 6
-    /// Shortest distance between start and end of work when moving them.
-    static let minDay = 5 * 60
     /// Breaks under this height (points) get neither a hand nor a tooltip.
     static let minGapHeight: CGFloat = 4
     /// Preset for work away from the Mac before the start and after the end (seconds).
@@ -469,43 +494,30 @@ enum TTWeekLayout {
         return String(format: w.titleSameMonthFormat, week, monday.day, sunday.day, month(sunday), sunday.year)
     }
 
-    /// The whole hours the grid shows.
-    ///
-    /// Compact (`compact`): the time worked this week with an hour of room
-    /// before and after, so the blocks fill the grid. `now` (only in the
-    /// running week) belongs to it, and it is at least `minHours` long. The
-    /// room and the filling stay within the working-time frame; work outside
-    /// always belongs to it.
-    ///
-    /// Otherwise, and in a week without work: the whole frame and, if work lay
-    /// outside, that time too.
+    /// The whole hours the grid shows: compact (`compact`) the time worked this
+    /// week with two hours of room before and after, to drag the bounds there,
+    /// and at least `minHours`; `now` (only in the running week) belongs to it.
+    /// In a week without work the working-time frame. Otherwise the whole day.
     static func hourRange(_ s: TTSettings, _ cols: [TTWeekColumn], now: Int?, compact: Bool) -> (from: Int, to: Int) {
+        if !compact { return (0, 24) }
         let blocks = cols.flatMap(\.blocks)
-        let first = blocks.map(\.from).min()
-        let last = blocks.map(\.to).max()
         func hours(_ from: Int, _ to: Int) -> (Int, Int) {
             let h0 = (from / 3600).ttClamped(0, 23)
             return (h0, ((to + 3599) / 3600).ttClamped(h0 + 1, 24))
         }
-        // When the frame changes within the week, the widest counts (without
-        // columns: the newest rules).
-        let rules = cols.isEmpty ? [s.rules(.max)] : cols.map { s.rules($0.date) }
-        let frameFrom = rules.map(\.frameFrom).min() ?? TTWorkRules.default.frameFrom
-        let frameTo = rules.map(\.frameTo).max() ?? TTWorkRules.default.frameTo
-        let (frame0, frame1) = hours(frameFrom, frameTo)
-        guard let first, let last, compact else {
-            return hours(first.map { Swift.min($0, frameFrom) } ?? frameFrom, last.map { Swift.max($0, frameTo) } ?? frameTo)
+        guard let first = blocks.map(\.from).min(), let last = blocks.map(\.to).max() else {
+            // When the frame changes within the week, the widest counts (without
+            // columns: the newest rules).
+            let rules = cols.isEmpty ? [s.rules(.max)] : cols.map { s.rules($0.date) }
+            return hours(rules.map(\.frameFrom).min() ?? TTWorkRules.default.frameFrom,
+                         rules.map(\.frameTo).max() ?? TTWorkRules.default.frameTo)
         }
-        let clampedNow = now.map { $0.ttClamped(frameFrom, frameTo) }
-        let (used0, used1) = hours(clampedNow.map { Swift.min($0, first) } ?? first,
-                                   clampedNow.map { Swift.max($0, last) } ?? last)
-        // An hour of room, but not beyond the frame (unless the work lies there).
-        var h0 = Swift.max(used0 - 1, Swift.min(frame0, used0))
-        var h1 = Swift.min(used1 + 1, Swift.max(frame1, used1))
-        // Up to the minimum height: below and above in turn, as far as the frame reaches.
-        while h1 - h0 < minHours && (h1 < frame1 || h0 > frame0) {
-            if h1 < frame1 { h1 += 1 }
-            if h1 - h0 < minHours && h0 > frame0 { h0 -= 1 }
+        let (used0, used1) = hours(now.map { Swift.min($0, first) } ?? first, now.map { Swift.max($0, last) } ?? last)
+        var h0 = Swift.max(used0 - 2, 0)
+        var h1 = Swift.min(used1 + 2, 24)
+        while h1 - h0 < minHours {
+            if h1 < 24 { h1 += 1 }
+            if h1 - h0 < minHours && h0 > 0 { h0 -= 1 }
         }
         return (h0, h1)
     }
@@ -538,35 +550,43 @@ enum TTWeekLayout {
             return c
         }
         let spans = day.spans(s)
-        let nowSecs = snap.now.secs
+        // The frame can cut running work into several blocks; only the one at
+        // the actual end carries "now". A free day whose recorded time does not
+        // count has no start and end until "Count recorded time" (as in the
+        // menu and the inspector), also next to work away from the Mac.
+        c.edges = day.uncounted ? nil : edges(day, s, running: snap.running && date == today, now: snap.now.secs)
+        if date == today { c.edges?.pause = snap.pause }
+        let liveEnd = c.edges.flatMap { $0.running ? $0.end : nil }
         let n = spans.count
         var blocks = spans.enumerated().map { k, sp in
-            TTWeekBlock(from: sp.from, to: sp.to, kind: .work,
-                        running: snap.running && date == snap.now.date && k + 1 == n && sp.to >= nowSecs - 60,
-                        notes: notes(day, s, sp, first: k == 0, last: k + 1 == n))
+            TTWeekBlock(from: sp.from, to: sp.to, kind: .work, running: sp.to == liveEnd,
+                        notes: notes(day, sp, first: k == 0, last: k + 1 == n))
         }
-        // A free day whose recorded time does not count has no start and end
-        // until "Count recorded time" (as in the menu and the inspector), also
-        // next to work away from the Mac.
-        c.edges = day.uncounted ? nil : edges(day, s, blocks)
         // As with the warnings: blocks under a minute are not worth showing.
-        blocks += day.outsideFrameSpans(s).filter { $0.len >= 60 }.map {
-            TTWeekBlock(from: $0.from, to: $0.to, kind: .outside, running: false, notes: [])
+        blocks += day.outsideFrameSpans(s).filter { $0.len >= 60 || $0.to == liveEnd }.map {
+            TTWeekBlock(from: $0.from, to: $0.to, kind: .outside, running: $0.to == liveEnd,
+                        notes: notes(day, $0, first: true, last: true))
         }
         blocks += day.uncountedAutoSpans(s).filter { $0.len >= 60 }.map {
             TTWeekBlock(from: $0.from, to: $0.to, kind: .freeDay, running: false, notes: [])
         }
+        if let e = c.edges {
+            for i in blocks.indices where blocks[i].kind != .freeDay {
+                if blocks[i].to <= e.start { blocks[i].notes.append(.beforeStart(e.start)) }
+                if blocks[i].from >= e.end { blocks[i].notes.append(.afterEnd(e.end)) }
+            }
+        }
         c.blocks = blocks
-        let rec = day.record(s)
-        c.workSecs = rec?.shownWorkSecs ?? 0
-        c.pauseSecs = rec?.shownPauseSecs ?? 0
-        c.warnings = TTWarning.dayWarnings(days, date: date, settings: s)
-        c.manual = day.countedWork(s).map { TTWeekManual(span: $0.span, block: $0.block.span, note: $0.block.note) }
-        c.gaps = day.pauses(s)
-        c.absence = day.absence
         // Entries, but no working time (only a break, say): the target counts anyway.
-        let record = rec ?? TTDayRecord(date: date, firstStart: 0, lastEnd: 0, workSecs: 0, shownWorkSecs: 0,
-                                        shownPauseSecs: 0)
+        let record = day.record(s) ?? TTDayRecord(date: date, firstStart: 0, lastEnd: 0, workSecs: 0,
+                                                  shownWorkSecs: 0, shownPauseSecs: 0)
+        c.workSecs = record.shownWorkSecs
+        c.pauseSecs = record.shownPauseSecs
+        c.warnings = TTWarning.dayWarnings(days, date: date, settings: s)
+        c.manual = day.visibleWork.map { TTWeekManual(span: $0.span, block: $0.span, note: $0.note) }
+        c.gaps = day.pauses(s)
+        c.pauses = day.pauseEntries(s)
+        c.absence = day.absence
         if day.absence == nil && record.workSecs <= 0 {
             let target = s.countedTarget(day, record, today: today)
             c.missing = target > 0 ? target : nil
@@ -575,36 +595,32 @@ enum TTWeekLayout {
         return c
     }
 
-    /// Start and end of work from the blocks that count (`work`, in order),
-    /// with the values without the manual entries.
-    static func edges(_ day: TTDay, _ s: TTSettings, _ work: [TTWeekBlock]) -> TTWeekEdges? {
-        guard let first = work.first, let last = work.last else { return nil }
+    /// Start and end of work as they can be edited, also outside the frame,
+    /// with the values without the manual entries (`running`: the day still
+    /// runs, as far as its work reaches `now`).
+    static func edges(_ day: TTDay, _ s: TTSettings, running: Bool, now: Int) -> TTWeekEdges? {
+        let bounds = day.editBounds(s)
+        guard let start = bounds.start, let end = bounds.end else { return nil }
         var withoutStart = day
         withoutStart.start = nil
         var withoutEnd = day
         withoutEnd.end = nil
-        return TTWeekEdges(start: first.from, end: last.to,
-                           autoStart: withoutStart.spans(s).first?.from,
-                           autoEnd: withoutEnd.spans(s).last?.to,
-                           manualStart: day.start != nil, manualEnd: day.end != nil, running: last.running)
+        return TTWeekEdges(start: start, end: end,
+                           autoStart: withoutStart.unclippedSpans(s).first?.from,
+                           autoEnd: withoutEnd.unclippedSpans(s).last?.to,
+                           manualStart: day.start != nil, manualEnd: day.end != nil,
+                           running: running && day.end == nil && end >= now - 60)
     }
 
     /// Which bounds of a block were set by hand and when work away from the
     /// Mac lay in it.
-    static func notes(_ day: TTDay, _ s: TTSettings, _ sp: TTSpan, first: Bool, last: Bool) -> [TTWeekNote] {
+    static func notes(_ day: TTDay, _ sp: TTSpan, first: Bool, last: Bool) -> [TTWeekNote] {
         var out: [TTWeekNote] = []
-        let r = s.rules(day.date)
-        if first, let start = day.start, start.ttClamped(r.frameFrom, r.frameTo) == sp.from {
-            out.append(.startManual)
-        }
+        if first && day.start == sp.from { out.append(.startManual) }
         if day.breaks.contains(where: { $0.to == sp.from }) { out.append(.afterBreak) }
         if day.breaks.contains(where: { $0.from == sp.to }) { out.append(.beforeBreak) }
-        for (w, block) in day.countedWork(s) where w.from >= sp.from && w.to <= sp.to {
-            out.append(.away(w, block.note))
-        }
-        if last, let end = day.end, end.ttClamped(r.frameFrom, r.frameTo) == sp.to {
-            out.append(.endManual)
-        }
+        for (w, block) in day.work(in: sp) { out.append(.away(w, block.note)) }
+        if last && day.end == sp.to { out.append(.endManual) }
         return out
     }
 
@@ -627,14 +643,14 @@ enum TTWeekLayout {
                           TTExport.hoursMinutesUnit(pauses))
         let to = Swift.min(monday.adding(days: 6), today)
         let (work, target) = snap.settings.balance(snap.days, from: monday, to: to, today: today)
-        // Without working time and without target (time off, say) there is no balance.
-        if work == 0 && target == 0 { return (head, nil) }
+        // Like the week row of the table, a week without counted hours shows a balance of zero.
         return (head + t.week.summaryBalance, work - target)
     }
 
     /// Tooltip of a workday without working time and absence (`target`: the missing target).
-    static func missingText(_ target: Int, _ t: TTWeekTexts) -> String {
-        String(format: t.week.missingFormat, TTExport.hoursMinutesUnit(target))
+    /// `recorded`: there is work, but none that counts.
+    static func missingText(_ target: Int, recorded: Bool = false, _ t: TTWeekTexts) -> String {
+        String(format: recorded ? t.week.missingCountedFormat : t.week.missingFormat, TTExport.hoursMinutesUnit(target))
     }
 
     /// `Hinweise an 2 Tagen` (empty without any).
@@ -670,12 +686,13 @@ enum TTWeekLayout {
     }
 
     /// What the day header shows below the date: the working time; without it
-    /// the absence, on a workday without entry the missing target (otherwise a dash).
+    /// the absence, on a workday without entry the missing target (otherwise a
+    /// dash, or zero when only uncounted time was recorded).
     static func headerTotal(_ c: TTWeekColumn, _ t: TTWeekTexts) -> String {
-        if c.workSecs > 0 { return TTExport.hoursMinutesUnit(c.workSecs) }
+        if c.hasWork { return TTExport.hoursMinutesUnit(c.workSecs) }
         if let absence = c.absence { return absence.short(t.texts) }
         if let target = c.missing { return TTFormat.balance(-target) }
-        return "–"
+        return c.blocks.isEmpty ? "–" : TTExport.hoursMinutesUnit(0)
     }
 
     // MARK: Moving start and end of work
@@ -686,17 +703,17 @@ enum TTWeekLayout {
         return (a % b != 0 && (a < 0) != (b < 0)) ? q - 1 : q
     }
 
-    /// Range in which `bound` can move: within the working-time frame (work
-    /// only counts there) and the visible grid `grid`, at least `minDay` from
-    /// the other end, today at most until now (`limit`, see `freeLimit`). In
-    /// whole minutes.
-    static func dragLimits(_ e: TTWeekEdges, _ bound: TTEditBound, _ s: TTWorkRules, limit: Int?,
+    /// Range in which `bound` can move: within the visible grid `grid`, start
+    /// before end, today at most until now (`limit`, see `freeLimit`) and the
+    /// end at most until a running break. The frame only limits what counts.
+    /// In whole minutes.
+    static func dragLimits(_ e: TTWeekEdges, _ bound: TTEditBound, limit: Int?,
                            grid: (Int, Int)) -> (lo: Int, hi: Int)? {
-        guard let limit else { return nil }
+        guard let limit = limit.map({ Swift.min($0, grid.1, TTLimits.dayEnd) }) else { return nil }
         var (lo, hi): (Int, Int)
         switch bound {
-        case .start: (lo, hi) = (Swift.max(s.frameFrom, grid.0), Swift.min(e.end - minDay, s.frameTo, limit))
-        case .end: (lo, hi) = (Swift.max(e.start + minDay, s.frameFrom), Swift.min(s.frameTo, grid.1, limit))
+        case .start: (lo, hi) = (grid.0, Swift.min(e.end - 1, limit))
+        case .end: (lo, hi) = (Swift.max(e.start + 1, grid.0), Swift.min(limit, e.pause ?? TTLimits.dayEnd))
         }
         (lo, hi) = (floorDiv(lo + 59, 60) * 60, floorDiv(hi, 60) * 60)
         return lo <= hi ? (lo, hi) : nil
@@ -721,8 +738,8 @@ enum TTWeekLayout {
     /// entry), otherwise the time.
     static func dragResult(_ e: TTWeekEdges, _ bound: TTEditBound, at: Int) -> TTBoundChange? {
         let (current, auto, manual) = e.get(bound)
+        if at == current { return nil }
         if at == auto { return manual ? .auto : nil }
-        if manual && at == current { return nil }
         return .at(at)
     }
 
@@ -766,7 +783,7 @@ enum TTWeekLayout {
     /// step to undo), `.success(.auto)` = automatic again (the minute of the
     /// recorded value), otherwise the time. The same limits as dragging apply
     /// (see `boundProblem`); the failure says why the time does not work.
-    static func dialogResult(_ e: TTWeekEdges, _ bound: TTEditBound, at: Int, _ s: TTWorkRules, limit: Int?,
+    static func dialogResult(_ e: TTWeekEdges, _ bound: TTEditBound, at: Int, limit: Int?,
                              _ t: TTWeekTexts) -> Result<TTBoundChange?, TTWeekRefusal> {
         let (current, auto, _) = e.get(bound)
         // The field only shows minutes: the same minute is the same value.
@@ -783,7 +800,7 @@ enum TTWeekLayout {
         case nil: return .success(nil)
         case .auto?: return .success(.auto)
         case let .at(time)?:
-            if let text = boundProblem(e, bound, at: time, s, limit: limit, t) { return .failure(TTWeekRefusal(text: text)) }
+            if let text = boundProblem(e, bound, at: time, limit: limit, t) { return .failure(TTWeekRefusal(text: text)) }
             return .success(.at(time))
         }
     }
@@ -791,9 +808,8 @@ enum TTWeekLayout {
     /// Why `bound` cannot be put at `at` (`nil`: it can). The same limits as
     /// dragging (`dragLimits`, without the visible grid): not in the future
     /// (`limit`, see `freeLimit`), start before end (`TTDay.boundsInOrder`, as
-    /// in the panel and the inspector), within the frame and at least
-    /// `minDay` from the other end.
-    static func boundProblem(_ e: TTWeekEdges, _ bound: TTEditBound, at: Int, _ s: TTWorkRules, limit: Int?,
+    /// in the panel and the inspector), the end at most until a running break.
+    static func boundProblem(_ e: TTWeekEdges, _ bound: TTEditBound, at: Int, limit: Int?,
                              _ t: TTWeekTexts) -> String? {
         let w = t.week
         guard let limit else { return w.boundFuture }
@@ -803,14 +819,10 @@ enum TTWeekLayout {
             return bound == .start ? String(format: w.startBeforeEndFormat, TTFormat.clock(e.end))
                 : String(format: w.endAfterStartFormat, TTFormat.clock(e.start))
         }
-        if !(s.frameFrom...s.frameTo).contains(at) {
-            return String(format: bound == .start ? w.startFrameFormat : w.endFrameFormat, TTFormat.clock(s.frameFrom),
-                          TTFormat.clock(s.frameTo))
+        if bound == .end, let pause = e.pause, at > pause {
+            return String(format: w.endLimitedByBreakFormat, TTFormat.clock(pause))
         }
-        if let (lo, hi) = dragLimits(e, bound, s, limit: limit, grid: (0, TTLimits.dayEnd)), (lo...hi).contains(at) {
-            return nil
-        }
-        return String(format: w.minDayFormat, minDay / 60)
+        return nil
     }
 
     /// Sets `bound` of the day to `at` (`nil`: automatic); returns the work
@@ -835,8 +847,7 @@ enum TTWeekLayout {
         if d.cols.indices.contains(g.col) { d.cols[g.col] = col }
     }
 
-    /// Catch areas of the edges: top of the first and bottom of the last block
-    /// that counts (not the "now" of a running block, and not where nothing
+    /// Catch areas of the edges: the start and end of work (not the "now" of a running block, and not where nothing
     /// can change).
     static func edgeRects(_ geo: TTWeekGeometry, _ d: TTWeekModel) -> [(col: Int, bound: TTEditBound, rect: CGRect)] {
         guard let snap = d.snap else { return [] }
@@ -846,13 +857,12 @@ enum TTWeekLayout {
             // Absent all day: start and end are locked (see `TTDay.locksEntries`).
             guard let e = c.edges, !c.locked else { continue }
             let limit = freeLimit(c.date, now: snap.now)
-            let rules = snap.settings.rules(c.date)
             let (x, w) = (geo.x(i) + 3, geo.colWidth(i) - 6)
-            if dragLimits(e, .start, rules, limit: limit, grid: grid) != nil {
+            if dragLimits(e, .start, limit: limit, grid: grid) != nil {
                 let top = geo.y(e.start) + 0.5
                 out.append((i, .start, CGRect(x: x, y: top - edgeOut, width: w, height: edgeOut + edgeIn)))
             }
-            if !e.running && dragLimits(e, .end, rules, limit: limit, grid: grid) != nil {
+            if !e.running && dragLimits(e, .end, limit: limit, grid: grid) != nil {
                 let bottom = geo.y(e.end) - 0.5
                 out.append((i, .end, CGRect(x: x, y: bottom - edgeIn, width: w, height: edgeIn + edgeOut)))
             }
@@ -873,7 +883,7 @@ enum TTWeekLayout {
     /// Until which time of day work away from the Mac can be entered on
     /// `date`: today until now, on future days not at all.
     static func freeLimit(_ date: TTDate, now: TTDateTime) -> Int? {
-        if date < now.date { return TTLimits.dayEnd - 60 }
+        if date < now.date { return TTLimits.dayEnd }
         if date == now.date { return now.secs }
         return nil
     }
@@ -881,23 +891,43 @@ enum TTWeekLayout {
     /// The preset for work away from the Mac at a click at `at` into the
     /// column `c`: in a break the whole break, before the start and after the
     /// end 30 minutes (or the minimum `minWork`, when it is longer) from the
-    /// click, rounded down to 5 minutes. When that hits "now" (or 23:59) and
-    /// would stay shorter than the minimum, the preset starts earlier, as far
-    /// as the free area reaches, otherwise it is the whole free area. The
-    /// dialog takes the preset unchanged (see `workInput`). `nil` on a block
-    /// and in the future.
+    /// click, rounded down to 5 minutes, within the free area. When that hits
+    /// "now" (or 24:00) and would stay shorter than the minimum, the preset
+    /// starts earlier, as far as the free area reaches; with too little room
+    /// there is none. The dialog takes the preset unchanged (see `workInput`).
+    /// `nil` on a block and in the future.
     static func freePreset(_ c: TTWeekColumn, at: Int, now: TTDateTime, minWork: Int) -> TTSpan? {
         if c.locked { return nil }
         guard let limit = freeLimit(c.date, now: now) else { return nil }
         if !(0..<limit).contains(at) || c.blocks.contains(where: { ($0.from..<$0.to).contains(at) }) { return nil }
         if let gap = c.gaps.first(where: { ($0.from..<$0.to).contains(at) }) { return gap }
-        let from = at / 300 * 300
-        let to = Swift.min(from + Swift.max(freePresetSecs, minWork), limit)
+        // Also before the first appointment the preset must not write over other work.
+        guard let area = freeSpans(c, now: now).first(where: { ($0.from..<$0.to).contains(at) }) else { return nil }
+        let from = Swift.max(at / 300 * 300, area.from)
+        let to = Swift.min(from + Swift.max(freePresetSecs, minWork), area.to)
         if TTSpan.shownLen(from: from, to: to) >= minWork { return TTSpan(from, to) }
         // Longer towards the front, but not into a block.
-        let areaFrom = freeSpans(c, now: now).first { ($0.from..<$0.to).contains(at) }?.from ?? from
-        let earlier = floorDiv(to / 60 * 60 - minWork, 300) * 300
-        return TTSpan(Swift.min(Swift.max(earlier, areaFrom), from), to)
+        let earlier = Swift.max(floorDiv(to / 60 * 60 - minWork, 300) * 300, area.from)
+        return TTSpan.shownLen(from: earlier, to: to) >= minWork ? TTSpan(earlier, to) : nil
+    }
+
+    /// What goes with a break at a click at `at` into the column `col` of
+    /// `day`. Existing breaks stay removable on days that do not count any
+    /// more (`week_view.rs` `break_action`).
+    static func breakAction(_ day: TTDay, _ col: TTWeekColumn, at: Int, _ snap: TTWeekSnapshot) -> TTBreakAction? {
+        if col.locked { return nil }
+        if let pause = col.pauses.first(where: { ($0.span.from..<$0.span.to).contains(at) }) {
+            if day.uncounted || day.date > snap.now.date { return pause.automatic.isEmpty ? .remove(pause) : nil }
+            return .edit(pause)
+        }
+        func distance(_ w: TTSpan) -> Int { abs(at - at.ttClamped(w.from, w.to)) }
+        guard let block = day.unclippedSpans(snap.settings).first(where: { ($0.from..<$0.to).contains(at) }),
+              let window = day.breakWindows(snap.settings, now: snap.now, running: snap.running)
+                .filter({ $0.from >= block.from && $0.to <= block.to })
+                .min(by: { distance($0) < distance($1) }) else { return nil }
+        let len = Swift.min(Swift.max(30 * 60, snap.settings.rules(day.date).minPause), window.len)
+        let from = (at / 300 * 300).ttClamped(window.from, window.to - len)
+        return .add(TTSpan(from, from + len))
     }
 
     /// Checks the input of the dialog "Add work away from the Mac": `f` to `t`
@@ -905,21 +935,17 @@ enum TTWeekLayout {
     /// most `limit` (see `freeLimit`). Returns the span entered, otherwise why
     /// it is refused.
     ///
-    /// The minimum `minWork` only guards against entries by mistake: the
-    /// unchanged preset `preset` and an input that fills exactly one break
-    /// also count when shorter, then to the second like preset or break, so
-    /// no rest of the break stays.
+    /// The minimum `minWork` only guards against entries by mistake: an input
+    /// that fills exactly one break may be shorter. The unchanged preset
+    /// `preset` keeps its seconds.
     static func workInput(from f: Int, to t: Int, preset: TTSpan, pauses: [TTSpan], minWork: Int, limit: Int?,
                           _ x: TTWeekTexts) -> Result<TTSpan, TTWeekRefusal> {
         guard let limit else { return .failure(TTWeekRefusal(text: x.week.workFuture)) }
         if t <= f { return .failure(TTWeekRefusal(text: x.week.endBeforeStart)) }
         if t > limit { return .failure(TTWeekRefusal(text: x.week.endInFuture)) }
-        func same(_ sp: TTSpan) -> Bool { sp.from / 60 == f / 60 && sp.to / 60 == t / 60 }
-        if let sp = ([preset] + pauses).first(where: same) { return .success(sp) }
-        if TTSpan.shownLen(from: f, to: t) < minWork {
-            return .failure(TTWeekRefusal(text: TTRecords.minWorkText(minWork, x.records)))
+        return TTEdits.workSpan(from: f, to: t, gaps: pauses, minWork: minWork, x.records).map { span in
+            preset.from / 60 == f / 60 && preset.to / 60 == t / 60 && preset.to <= limit ? preset : span
         }
-        return .success(TTSpan(f, t))
     }
 
     /// Free areas of a column (before the start, breaks, after the end) in
@@ -1001,7 +1027,25 @@ enum TTWeekLayout {
         var out: [(title: String, action: TTWeekMenuAction?)] = []
         if canOpen { out.append((t.records.editDay, .openDay)) }
         if let time = ctx.time { out.append((String(format: w.copyTimeFormat, time.text), .copyTime)) }
-        if ctx.preset != nil { out.append((w.addWorkHere, .addWork)) }
+        var onBreak = false
+        if case .edit? = ctx.pause { onBreak = true }
+        if ctx.preset != nil && !onBreak { out.append((w.addWorkHere, .addWork)) }
+        switch ctx.pause {
+        case .add?:
+            out.append((w.addBreakHere, .editBreak))
+        case let .edit(p)?:
+            // The same three actions as in the inspector.
+            if !out.isEmpty { out.append(("", nil)) }
+            out.append((String(format: w.breakLineFormat, p.origin.label(t.records), spanText(p.span, t)), nil))
+            out.append((w.changeBreak, .editBreak))
+            // With a lock in it, it asks for the reason first.
+            out.append((p.automatic.isEmpty ? w.removeBreak : w.removeBreakAsk, .removeBreak))
+            out.append((w.bookBreak, .bookBreak))
+        case let .remove(p)?:
+            out.append((String(format: w.removeBreakFormat, spanText(p.span, t)), .editBreak))
+        case .book?, nil:
+            break
+        }
         // With a check mark when the recorded time counts.
         if ctx.counting != nil { out.append((t.records.countRecorded, .toggleCounting)) }
         // Becomes the submenu with the kinds.
@@ -1112,7 +1156,10 @@ enum TTWeekLayout {
             var head = c.blocks.isEmpty ? String(format: w.axNoWorkFormat, day)
                 : String(format: w.axWorkFormat, day, spokenDuration(c.workSecs, t), spokenDuration(c.pauseSecs, t))
             if let absence = c.absence { addSentence(&head, absence.label(t.texts)) }
-            if let target = c.missing { addSentence(&head, String(format: w.axMissingFormat, spokenDuration(target, t))) }
+            if let target = c.missing {
+                addSentence(&head, String(format: c.blocks.isEmpty ? w.axMissingFormat : w.axMissingCountedFormat,
+                                          spokenDuration(target, t)))
+            }
             for warning in c.warnings { addSentence(&head, String(format: w.axWarningFormat, warning.text(t.texts))) }
             out.append((i, .header, head))
 
@@ -1136,7 +1183,8 @@ enum TTWeekLayout {
             }
             for g in c.gaps {
                 parts.append((g, String(format: w.axPauseFormat, range(g),
-                                        spokenDuration(TTSpan.shownLen(from: g.from, to: g.to), t))))
+                                        spokenDuration(TTSpan.shownLen(from: g.from, to: g.to), t),
+                                        c.pauseOrigin(g).label(t.records))))
             }
             for m in c.manual {
                 let what = m.note.isEmpty ? w.axAway : String(format: w.axAwayNoteFormat, m.note)
@@ -1156,7 +1204,7 @@ enum TTWeekLayout {
         let w = t.week
         let day = shortDay(c.date, t)
         var lines: [String] = []
-        if c.workSecs > 0 {
+        if c.hasWork {
             lines.append(String(format: w.tipDayFormat, day, TTExport.hoursMinutesUnit(c.workSecs),
                                 TTExport.hoursMinutesUnit(c.pauseSecs)))
         }
@@ -1167,7 +1215,7 @@ enum TTWeekLayout {
         }
         if let target = c.missing {
             lines.append(day)
-            lines.append(missingText(target, t))
+            lines.append(missingText(target, recorded: !c.blocks.isEmpty, t))
         }
         var text = lines.joined(separator: "\n")
         if !c.warnings.isEmpty {
@@ -1193,7 +1241,7 @@ enum TTWeekLayout {
         }
         lines += b.notes.map { $0.text(t) }
         lines.append(w.tipClick)
-        if let e = c.edges, boundsEditable && !c.locked, b.kind == .work {
+        if let e = c.edges, boundsEditable && !c.locked {
             if b.from == e.start { lines.append(w.tipDragTop) }
             if b.to == e.end && !e.running { lines.append(w.tipDragBottom) }
         }
@@ -1205,6 +1253,6 @@ enum TTWeekLayout {
 
     /// The tooltip of a break between blocks.
     static func gapTip(_ c: TTWeekColumn, _ gap: TTSpan, _ t: TTWeekTexts) -> String {
-        String(format: t.week.tipGapFormat, shortDay(c.date, t), spanText(gap, t))
+        String(format: t.week.tipGapFormat, shortDay(c.date, t), spanText(gap, t), c.pauseOrigin(gap).label(t.records))
     }
 }

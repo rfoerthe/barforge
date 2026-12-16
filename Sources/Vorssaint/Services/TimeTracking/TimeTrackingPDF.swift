@@ -104,7 +104,7 @@ enum TimeTrackingPDF {
                 if d.corrected { date += "  ✎" }
                 if !d.warnings.isEmpty { date += "  ⚠" }
                 // Without working time there is neither start nor end, and a balance only with a target.
-                func clock(_ t: Int) -> String { d.work > 0 ? TTFormat.clock(t) : "–" }
+                func clock(_ t: Int?) -> String { t.map(TTFormat.clock) ?? "–" }
                 out.append(Line(.day, [date, clock(d.firstStart), clock(d.lastEnd), hm(d.work), hm(d.pause),
                                        d.hasBalance ? TTFormat.balance(d.balance) : "–"],
                                 before: k == 0 ? 9 : 2))

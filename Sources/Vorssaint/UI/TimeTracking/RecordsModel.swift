@@ -72,7 +72,7 @@ final class RecordsModel: ObservableObject {
     }
     /// The Monday of the week the week view shows.
     @Published private(set) var weekMonday: TTDate
-    /// The week view shows the whole working-time frame, not only this week's working time.
+    /// The week view shows all 24 hours, not only this week's working time.
     @Published private(set) var weekFullFrame: Bool
     private(set) var history = TTEditHistory()
 
@@ -116,7 +116,7 @@ final class RecordsModel: ObservableObject {
             now = service.now()
             self.error = String(format: strings.readFailedFormat, String(describing: error))
         }
-        status = service.status
+        status = service.currentStatus()
         statusLine = service.snapshot?.menu.status.text ?? strings.subtitleOff
         rebuild()
     }
@@ -214,7 +214,7 @@ final class RecordsModel: ObservableObject {
         weekMonday = weekMonday.adding(days: 7 * weeks)
     }
 
-    /// "Whole working hours" in the week view (remembered).
+    /// "Whole day" in the week view (remembered).
     func setWeekFullFrame(_ on: Bool) {
         guard on != weekFullFrame else { return }
         weekFullFrame = on
@@ -224,12 +224,8 @@ final class RecordsModel: ObservableObject {
     /// The state for the week view, with what runs right now. After the end of
     /// work recording goes on, but nothing runs along any more.
     var weekSnapshot: TTWeekSnapshot {
-        let running: Bool
-        switch status {
-        case .running?, .away?: running = true
-        default: running = false
-        }
-        return TTWeekSnapshot(days: days, settings: settings, now: now, running: running)
+        TTWeekSnapshot(days: days, settings: settings, now: now, running: status?.running ?? false,
+                       pause: status?.breakStart(now.date))
     }
 
     /// Work away from the Mac entered in the week view (already checked by
@@ -280,7 +276,8 @@ final class RecordsModel: ObservableObject {
         let t = service.now()
         // What is refused anyway needs no question.
         let goes = edit.addsEntry && !TTEdits.refuses(day, edit)
-            && TTEdits.refusal(day, edit, settings: settings, now: t, texts, strings) == nil
+            && TTEdits.refusal(day, edit, settings: settings, now: t, running: status?.running ?? false,
+                               texts, strings) == nil
         if goes, let text = TTEdits.beforeFirstText(days, date: date, settings: settings, today: t.date, texts, strings) {
             confirmBeforeFirst(date, text) { [weak self] in
                 guard let self, let cut = self.storeEdit(date, edit, rebuild: true), self.mode == .week else { return }
@@ -302,8 +299,10 @@ final class RecordsModel: ObservableObject {
         let service = self.service
         var outcome: TTEditOutcome?
         do {
-            try service.editDay(date) { day in
-                outcome = TTEdits.apply(edit, to: &day, settings: settings, now: service.now(), texts, strings)
+            try service.editDay(date) { day, status in
+                outcome = TTEdits.apply(edit, to: &day, settings: settings, now: service.now(), status: status,
+                                        texts, strings)
+                return nil
             }
         } catch {
             load()
@@ -313,7 +312,8 @@ final class RecordsModel: ObservableObject {
         guard let outcome else { return nil }
         if let refusal = outcome.refusal {
             load()
-            report(date, .refused(edit.input, refusal), rebuild: rebuild)
+            // A break that changed meanwhile: what the inspector shows is old.
+            report(date, .refused(outcome.stale ? nil : edit.input, refusal), rebuild: rebuild || outcome.stale)
             return nil
         }
         if outcome.before != outcome.after {
@@ -343,7 +343,8 @@ final class RecordsModel: ObservableObject {
     /// the day, otherwise as a message on the window.
     func report(_ date: TTDate, _ e: NotSaved, rebuild: Bool) {
         if case let .refused(input?, text) = e, mode == .days, inspectorShown, selected == date {
-            if rebuild { inspectorEpoch += 1 }
+            // The fields of a break keep their input.
+            if rebuild && input != .breaks { inspectorEpoch += 1 }
             inspectorError = InspectorError(input: input, text: text)
             return
         }
@@ -400,35 +401,51 @@ final class RecordsModel: ObservableObject {
 
     /// "Add" under the breaks.
     func addBreak(from: Int, to: Int) {
-        guard let date = selected else { return }
-        let min = settings.rules(date).minPause
-        if to - from >= min {
-            apply(.addBreak(from, to))
-        } else if to > from {
-            inspectorError = InspectorError(input: .breaks, text: String(format: strings.breakMinFormat, min / 60))
-        } else {
-            inspectorError = InspectorError(input: .breaks, text: strings.breakOrder)
+        apply(.addBreak(from, to))
+    }
+
+    /// Deletes work away from the Mac (the time becomes a break again). While
+    /// recording runs it goes through the tracker: if it was the running one,
+    /// recording starts again from now (`records.rs` `week_remove_work`).
+    func removeWork(_ date: TTDate, _ span: TTSpan) {
+        if day(date)?.locksEntries ?? false { return }
+        guard service.isActive else {
+            save(date, .cutWork(span.from, span.to), rebuild: true)
+            return
         }
+        let t = service.now()
+        func state() -> (corrections: TTCorrections, status: TTStatus?) {
+            let day = (try? service.recordsState())?.days.first { $0.date == date }
+            return (day.map(TTCorrections.of) ?? TTCorrections(), service.currentStatus())
+        }
+        var (before, live) = state()
+        service.removeWork(date: date, from: span.from, to: span.to)
+        var (after, current) = state()
+        if date == t.date {
+            TTCorrections.trackRemoval(before: &before, after: &after, live: live, current: current, now: t)
+        }
+        if before != after {
+            history.record(TTEditStep(name: .removeWork, date: date, before: before, after: after), followUp: false)
+        }
+        saved(rebuild: true)
     }
 
     /// "Add" under work away from the Mac. Short gaps to neighbouring work
     /// join the new block, with a note.
     func addWork(from: Int, to: Int, activity: TTActivity) {
         guard let date = selected else { return }
-        let minWork = settings.minWork
-        guard to > from else {
-            inspectorError = InspectorError(input: .work, text: strings.workOrder)
-            return
-        }
-        if TTSpan.shownLen(from: from, to: to) < minWork {
-            inspectorError = InspectorError(input: .work, text: TTRecords.minWorkText(minWork, strings))
+        var span: TTSpan
+        switch TTEdits.workSpan(from: from, to: to, gaps: day(date)?.pauses(settings) ?? [],
+                                minWork: settings.minWork, strings) {
+        case let .success(entered): span = entered
+        case let .failure(why):
+            inspectorError = InspectorError(input: .work, text: why.text)
             return
         }
         let minPause = settings.rules(date).minPause
-        var span = TTSpan(from, to)
         var note: String?
         if let day = day(date) {
-            let joined = day.joinWorkGaps(from: from, to: to, minPause: minPause)
+            let joined = day.joinWorkGaps(from: span.from, to: span.to, minPause: minPause)
             span = joined.span
             note = joined.note(minPause: minPause, texts)
         }
@@ -441,7 +458,8 @@ final class RecordsModel: ObservableObject {
         guard let day = day(date) else { return }
         let isToday = date == service.now().date
         ask(String(format: strings.clearTitleFormat, TTRecords.longDate(date, strings)),
-            TTEdits.clearDayText(day, isToday: isToday, texts, strings),
+            TTEdits.clearDayText(day, isToday: isToday, free: !settings.isWorkday(date), status: service.currentStatus(),
+                                 texts, strings),
             buttons: [AlertButton(strings.delete, destructive: true), AlertButton(strings.cancel, isDefault: true)]) { [weak self] i in
             if i == 0 { self?.save(date, .clearDay, rebuild: true) }
         }
@@ -465,12 +483,17 @@ final class RecordsModel: ObservableObject {
     /// side, so both can alternate. If it works only partly or not at all, a
     /// note says why; a step that does not work at all goes (`step_history`).
     func stepHistory(redo: Bool) {
-        guard let step = redo ? history.redo.popLast() : history.undo.popLast() else { return }
+        guard var step = redo ? history.redo.popLast() : history.undo.popLast() else { return }
         let (done, target) = redo ? (step.before, step.after) : (step.after, step.before)
         var outcome: TTRewind?
+        let today = step.date == service.now().date
+        let texts = self.texts
         do {
-            try service.editDay(step.date) { day in
-                outcome = TTCorrections.rewind(&day, done: done, target: target)
+            try service.editDay(step.date) { day, status in
+                let result = TTCorrections.applyHistory(&day, done: done, target: target, status: today ? status : nil,
+                                                        redo: redo, interim: &step.interim, texts)
+                outcome = result.rewind
+                return result.restore
             }
         } catch {
             // Nothing changed: the step stays where it was.
@@ -603,38 +626,5 @@ final class RecordsModel: ObservableObject {
             guard response == .alertFirstButtonReturn, let self else { return }
             self.goTo(Swift.min(RecordsTime.day(picker.dateValue), self.service.now().date))
         }
-    }
-}
-
-/// Days and times of day as `Date` for the pickers: local wall-clock time in
-/// the Gregorian calendar, like `TTDateTime(local:timeZone:)`.
-enum RecordsTime {
-    static var calendar: Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .autoupdatingCurrent
-        return calendar
-    }
-
-    /// 24 hours in every language, as in the table.
-    static var locale: Locale {
-        Locale(identifier: L10n.shared.language == .de ? "de_DE" : "en_GB")
-    }
-
-    /// `secs` on the day `date` (24:00 becomes 23:59).
-    static func date(_ date: TTDate, _ secs: Int) -> Date {
-        let s = secs.ttClamped(0, TTLimits.dayEnd - 60)
-        let components = DateComponents(year: date.year, month: date.month, day: date.day, hour: s / 3600,
-                                        minute: s % 3600 / 60)
-        return calendar.date(from: components) ?? Date()
-    }
-
-    /// Seconds since midnight of a picked time, down to the shown minute.
-    static func secs(_ value: Date) -> Int {
-        let c = calendar.dateComponents([.hour, .minute], from: value)
-        return (c.hour ?? 0) * 3600 + (c.minute ?? 0) * 60
-    }
-
-    static func day(_ value: Date) -> TTDate {
-        TTDateTime(local: value, timeZone: calendar.timeZone).date
     }
 }

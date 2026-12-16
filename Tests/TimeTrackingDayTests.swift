@@ -42,6 +42,10 @@ enum TimeTrackingDayTests {
         uncountedFreeDayIgnoresStartAndEnd(suite)
         startMustPrecedeEnd(suite)
         actualSpansIncludeTimeOutsideTheFrame(suite)
+        consistencySingleBoundKeepsWorkWhenAddingAppointments(suite)
+        consistencyAddingTimeCannotReduceWork(suite)
+        consistencyExternalAppointmentNeverReversesEditBounds(suite)
+        meetingsDoNotShortenAManualDay(suite)
     }
 
     static func h(_ hh: Int, _ mm: Int) -> Int { hh * 3600 + mm * 60 }
@@ -236,6 +240,10 @@ enum TimeTrackingDayTests {
                      "work outside the frame")
         suite.expect(d.autoBoundsInFrame(st()).map { [$0.from, $0.to] } == [h(7, 0), h(22, 0)],
                      "automatic bounds within the frame")
+        suite.expect(d.autoBounds(st()).map { [$0.from, $0.to] } == [h(6, 0), h(23, 30)],
+                     "automatic bounds as recorded")
+        suite.expect(d.unclippedSpans(st()) == [TTSpan(h(6, 0), h(8, 0)), TTSpan(h(21, 0), h(23, 30))],
+                     "the spans as recorded")
         // Only outside: neither work nor break.
         var late = TTDay(date: d.date)
         late.addPeriod(from: h(22, 30), to: h(23, 30))
@@ -367,7 +375,7 @@ enum TimeTrackingDayTests {
         suite.expect(r.pauseSecs == h(0, 21), "the rest stays a break")
         suite.expect(d.pauses(st()) == [TTSpan(h(12, 20), h(12, 41))], "the break after the work")
         let block = TTWorkBlock(from: h(12, 0), to: h(12, 20), note: "")
-        let counted = d.countedWork(st())
+        let counted = d.work(in: d.spans(st())[0])
         suite.expect(counted.count == 1 && counted.first?.span == TTSpan(h(12, 0), h(12, 20))
                      && counted.first?.block == block, "the counted work with its block")
     }
@@ -426,11 +434,12 @@ enum TimeTrackingDayTests {
                      "the latest block wins")
         d = day()
         d.addWork(from: h(12, 0), to: h(12, 30), note: "Meeting")
-        // A break over it: the work splits.
+        // A break over it: the shown work splits, the appointment stays as it was.
         d.addBreak(from: h(12, 10), to: h(12, 15))
-        suite.expect(d.work.map { [$0.from, $0.to] } == [[h(12, 0), h(12, 10)], [h(12, 15), h(12, 30)]],
-                     "a break splits the work")
-        suite.expect(d.work[1].note == "Meeting", "both parts keep the note")
+        suite.expect(d.visibleWork.map { [$0.from, $0.to] } == [[h(12, 0), h(12, 10)], [h(12, 15), h(12, 30)]],
+                     "a break splits the shown work")
+        suite.expect(d.visibleWork[1].note == "Meeting", "both parts keep the note")
+        suite.expect(d.work.count == 1, "the appointment stays in one piece")
         suite.expect(d.breaks == [TTBreak(from: h(12, 10), to: h(12, 15))], "the break is entered")
         // Work over it: the break goes.
         d.addWork(from: h(12, 5), to: h(12, 20), note: "")
@@ -693,5 +702,83 @@ enum TimeTrackingDayTests {
         d.end = h(21, 30)
         suite.expect(d.actualSpans(st()) == [TTSpan(h(5, 0), h(8, 0)), TTSpan(h(21, 0), h(21, 30))],
                      "the end of work ends the actual time")
+    }
+
+    private static func consistencySingleBoundKeepsWorkWhenAddingAppointments(_ suite: TestSuite) {
+        let cases: [(start: Int?, end: Int?, extra: Int, expected: Int)] = [
+            (h(8, 0), nil, h(7, 0), h(3, 30)),
+            (nil, h(14, 0), h(15, 0), h(4, 30)),
+            (h(8, 0), nil, h(9, 0), h(3, 0)),
+            (nil, h(14, 0), h(12, 0), h(4, 0)),
+        ]
+        for c in cases {
+            var d = TTDay(date: day().date)
+            d.addWork(from: h(10, 0), to: h(11, 0), note: "Meeting")
+            d.setStart(c.start)
+            d.setEnd(c.end)
+            let before = work(d)
+            d.addWork(from: c.extra, to: c.extra + h(0, 30), note: "Telefonat")
+            suite.expect(work(d) == c.expected, "one bound: the added call counts, got \(work(d) ?? -1) in \(d)")
+            d.cutWork(from: c.extra, to: c.extra + h(0, 30))
+            suite.expect(work(d) == before, "one bound: without the call as before")
+        }
+    }
+
+    private static func consistencyAddingTimeCannotReduceWork(_ suite: TestSuite) {
+        let settings = st()
+        var reduced: [String] = []
+        for automatic in [false, true] {
+            for start in [nil, h(8, 0)] {
+                for end in [nil, h(17, 0)] {
+                    var d = TTDay(date: day().date)
+                    if automatic {
+                        d.addPeriod(from: h(9, 0), to: h(12, 0))
+                        d.addPeriod(from: h(13, 0), to: h(16, 0))
+                    }
+                    d.addWork(from: h(10, 0), to: h(11, 0), note: "Meeting")
+                    d.setStart(start)
+                    d.setEnd(end)
+                    d.addBreak(from: h(10, 15), to: h(10, 45))
+                    let before = d.record(settings)!
+                    for from in stride(from: 0, to: TTLimits.dayEnd, by: 300) {
+                        var changed = d
+                        changed.addWork(from: from, to: from + 900, note: "Telefonat")
+                        let r = changed.record(settings)!
+                        if r.workSecs < before.workSecs || r.shownWorkSecs < before.shownWorkSecs {
+                            reduced.append("before \(d), after \(changed)")
+                        }
+                    }
+                }
+            }
+        }
+        suite.expect(reduced.isEmpty, "added work never reduces the working time: \(reduced.first ?? "")")
+    }
+
+    private static func consistencyExternalAppointmentNeverReversesEditBounds(_ suite: TestSuite) {
+        var d = TTDay(date: day().date)
+        d.setStart(h(9, 0))
+        d.addWork(from: h(7, 0), to: h(8, 0), note: "Telefonat")
+        suite.expect(d.editBounds(st()) == (h(9, 0), nil), "an appointment before the start: only the start to edit")
+        suite.expect(d.reportBounds(st()) == (h(7, 0), h(8, 0)), "the day reports the appointment")
+        d.setStart(nil)
+        d.setEnd(h(6, 0))
+        d.addWork(from: h(7, 0), to: h(8, 0), note: "Telefonat")
+        suite.expect(d.editBounds(st()) == (nil, h(6, 0)), "an appointment after the end: only the end to edit")
+    }
+
+    private static func meetingsDoNotShortenAManualDay(_ suite: TestSuite) {
+        var d = TTDay(date: date(2026, 11, 16))
+        d.setStart(h(8, 0))
+        d.setEnd(h(17, 0))
+        for hour in [9, 14] {
+            d.addWork(from: h(hour, 0), to: h(hour + 1, 0), note: "Meeting")
+            suite.expect(d.spans(st()) == [TTSpan(h(8, 0), h(17, 0))], "a meeting at \(hour) leaves the manual day")
+        }
+        d.addBreak(from: h(12, 0), to: h(12, 30))
+        suite.expect(work(d) == h(8, 30), "the break counts off")
+        d.addWork(from: h(12, 0), to: h(12, 15), note: "Telefonat")
+        suite.expect(work(d) == h(8, 45), "a call in the break counts")
+        d.addWork(from: h(18, 0), to: h(18, 30), note: "Meeting")
+        suite.expect(work(d) == h(9, 15), "a meeting after the end counts too")
     }
 }

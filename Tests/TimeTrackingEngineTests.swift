@@ -214,37 +214,37 @@ enum TimeTrackingEngineTests {
         let now = dt(16, 13, 0)
         // Break on the same day: only while unlocked.
         var t = tracker()
-        TimeTrackingEngine.restore(&t, status: .onBreak(since: dt(16, 12, 0)), now: now, locked: false)
+        t.resumeActivity(.onBreak(since: dt(16, 12, 0)), now: now, locked: false)
         suite.expect(t.onBreak && t.pausedSince == dt(16, 12, 0), "restore: same-day break, unlocked")
         t = tracker()
-        TimeTrackingEngine.restore(&t, status: .onBreak(since: dt(16, 12, 0)), now: now, locked: true)
+        t.resumeActivity(.onBreak(since: dt(16, 12, 0)), now: now, locked: true)
         suite.expect(!t.onBreak && t.pauseReason == .locked && t.pausedSince == now, "restore: break while locked")
         // A break of yesterday is over: recording starts.
         t = tracker()
-        TimeTrackingEngine.restore(&t, status: .onBreak(since: dt(15, 18, 0)), now: now, locked: false)
+        t.resumeActivity(.onBreak(since: dt(15, 18, 0)), now: now, locked: false)
         suite.expect(t.isRunning && t.runningSince == now, "restore: yesterday's break is over")
         // Work away from the Mac on the same day: also while locked.
         t = tracker()
-        TimeTrackingEngine.restore(&t, status: .away(since: dt(16, 12, 0), activity: .call), now: now, locked: true)
+        t.resumeActivity(.away(since: dt(16, 12, 0), activity: .call), now: now, locked: true)
         suite.expect(t.onAway && t.away == .call && t.pausedSince == dt(16, 12, 0), "restore: away while locked")
         t = tracker()
-        TimeTrackingEngine.restore(&t, status: .away(since: dt(15, 17, 0), activity: .call), now: now, locked: false)
+        t.resumeActivity(.away(since: dt(15, 17, 0), activity: .call), now: now, locked: false)
         suite.expect(t.isRunning, "restore: yesterday's away is not restored")
         // A moment in the future (clock set back) is not trusted.
         t = tracker()
-        TimeTrackingEngine.restore(&t, status: .away(since: dt(16, 14, 0), activity: .meeting), now: now, locked: false)
+        t.resumeActivity(.away(since: dt(16, 14, 0), activity: .meeting), now: now, locked: false)
         suite.expect(t.isRunning, "restore: away from the future")
         // Nothing to restore: start, or pause as locked, or as manual when start refuses.
         t = tracker()
-        TimeTrackingEngine.restore(&t, status: .running, now: now, locked: false)
+        t.resumeActivity(.running, now: now, locked: false)
         suite.expect(t.isRunning, "restore: running")
         t = tracker()
-        TimeTrackingEngine.restore(&t, status: nil, now: now, locked: true)
+        t.resumeActivity(nil, now: now, locked: true)
         suite.expect(!t.isRunning && t.pauseReason == .locked && t.pausedSince == now, "restore: locked")
         var vacation = TTDay(date: date(16))
         vacation.absence = TTAbsence(.vacation, half: false)
         t = tracker([vacation])
-        TimeTrackingEngine.restore(&t, status: nil, now: now, locked: false)
+        t.resumeActivity(nil, now: now, locked: false)
         suite.expect(!t.isRunning && t.pauseReason == .manual && t.pausedSince == now, "restore: start refused")
     }
 
@@ -525,7 +525,7 @@ enum TimeTrackingEngineTests {
         withRig(dt(16, 8, 0)) { rig in
             rig.clock.set(dt(16, 9, 0))
             do {
-                try rig.engine.editDay(date(16)) { $0.start = hm(7, 30) }
+                try rig.engine.editDay(date(16)) { day, _ in day.start = hm(7, 30); return nil }
             } catch {
                 suite.expect(false, "edit: \(error)")
             }
@@ -534,7 +534,7 @@ enum TimeTrackingEngineTests {
             suite.expect(rig.store.day(date(16))?.start == hm(7, 30), "edit: in the database")
             // All entries of today deleted: what runs counts only from now.
             do {
-                try rig.engine.editDay(date(16)) { $0 = TTDay(date: $0.date) }
+                try rig.engine.editDay(date(16)) { day, _ in day = TTDay(date: day.date); return nil }
             } catch {
                 suite.expect(false, "edit: \(error)")
             }
@@ -543,7 +543,7 @@ enum TimeTrackingEngineTests {
             // A failing edit changes nothing.
             rig.store.failWrites = true
             var threw = false
-            do { try rig.engine.editDay(date(16)) { $0.end = hm(10, 0) } } catch { threw = true }
+            do { try rig.engine.editDay(date(16)) { day, _ in day.end = hm(10, 0); return nil } } catch { threw = true }
             suite.expect(threw && rig.engine.tracker.mode(rig.clock.current) == .auto, "edit: failure is thrown")
         }
     }

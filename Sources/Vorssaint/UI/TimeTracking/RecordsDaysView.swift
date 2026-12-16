@@ -334,29 +334,24 @@ final class RecordsTableCoordinator: NSObject, NSTableViewDataSource, NSTableVie
             return markCell(marks)
         }
         let isToday = rec.date == today
-        // Without working time (a vacation day, a free day whose recorded time
-        // does not count) there is neither start nor end.
-        let worked = rec.workSecs > 0 || (!day.periods.isEmpty && !day.uncounted)
+        // The actual start and end, also outside the frame. Without any (a
+        // vacation day, a free day whose recorded time does not count) a dash.
+        let bounds = day.reportBounds(model.settings)
         let balance = model.settings.dayBalance(day, rec, today: today)
         let text: String
         var secondary = false
         switch column {
         case .date: text = TTExport.date(rec.date, texts)
-        case .start where !worked, .end where !worked:
+        case .start where bounds.start == nil, .end where bounds.end == nil:
             text = "–"
             secondary = true
-        case .start: text = TTFormat.clock(rec.firstStart)
+        case .start: text = TTFormat.clock(bounds.start ?? 0)
         case .end:
-            let running: Bool
-            switch model.status {
-            case .running?, .away?: running = true
-            default: running = false
-            }
-            if isToday && day.end == nil && running {
+            if isToday && day.end == nil && model.status?.running ?? false {
                 text = strings.running
                 secondary = true
             } else {
-                text = TTFormat.clock(rec.lastEnd)
+                text = TTFormat.clock(bounds.end ?? 0)
             }
         case .work: text = TTExport.hoursMinutesUnit(rec.shownWorkSecs)
         case .pause: text = TTExport.hoursMinutesUnit(rec.shownPauseSecs)

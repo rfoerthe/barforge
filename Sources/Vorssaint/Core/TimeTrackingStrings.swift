@@ -321,6 +321,9 @@ struct TimeTrackingTexts {
     let importProblemFuture: String
     let importProblemLaterToday: String
     let importProblemBoundsReversed: String
+    let importProblemWorkOverlaps: String
+    let importProblemBreaksOverlap: String
+    let importProblemBoundInBreak: String
     let importProblemAbsenceWithEntries: String
 
     // Tracker (tracker.rs)
@@ -328,8 +331,8 @@ struct TimeTrackingTexts {
     let refusedStartNotBeforeEndFormat: String
     /// The manual start the end must follow.
     let refusedEndNotAfterStartFormat: String
-    /// The start of the working-time frame.
-    let refusedEndBeforeFrameFormat: String
+    /// Start and end of the break.
+    let refusedInBreakFormat: String
 
     /// Short weekday names, Monday first.
     var weekdayShortNames: [String] {
@@ -454,7 +457,7 @@ extension TimeTrackingTexts {
         exportFormatCSV: "CSV (table for Excel or Numbers)",
         exportFormatPDF: "PDF (for printing)",
         exportTitleFormat: "# %1$@ – Working time %2$@ to %3$@",
-        exportIntroFormat: "Exported on %1$@ at %2$@. Working time = time the Mac was unlocked, combined with the manual corrections; locks %3$@ count as working time. Only time within working hours%4$@ counts. Break time = time between start and end without work. The balance is computed like the Records window, with times in whole minutes.",
+        exportIntroFormat: "Exported on %1$@ at %2$@. Working time = time the Mac was unlocked, combined with the manual corrections. Locks %3$@ count as working time. Start and end show the actual times. For the working time and the breaks between the blocks that count, only time within working hours%4$@ counts. The balance is computed like the Records window, with times in whole minutes.",
         exportLocksUnderFormat: "under %d min",
         exportLocksUnderMinimum: "shorter than the minimum break",
         exportRulesHeading: "Rules:",
@@ -488,10 +491,13 @@ extension TimeTrackingTexts {
         importProblemFuture: "times in the future",
         importProblemLaterToday: "times after the current time",
         importProblemBoundsReversed: "start of work not before the end of work",
+        importProblemWorkOverlaps: "overlapping work away from the Mac",
+        importProblemBreaksOverlap: "overlapping breaks",
+        importProblemBoundInBreak: "start or end of work within a break",
         importProblemAbsenceWithEntries: "full-day absence next to other entries",
         refusedStartNotBeforeEndFormat: "The start of work must be before the end of work at %@.",
         refusedEndNotAfterStartFormat: "The end of work must be after the start of work at %@.",
-        refusedEndBeforeFrameFormat: "Nothing counts today before %@, when the working-time frame begins. Yesterday already ended with its frame."
+        refusedInBreakFormat: "The time lies in the break from %1$@ to %2$@. Start after the break or end work before it."
     )
 
     static let de = TimeTrackingTexts(
@@ -562,7 +568,7 @@ extension TimeTrackingTexts {
         iconSetRobot: "Roboter",
         iconSetRabbit: "Kaninchen",
         warningOutsideSuffix: ", mit der Zeit außerhalb des Arbeitszeitrahmens",
-        warningBreaksFormat: "Ab %1$d Std. Arbeit sind %2$d Min. Pause vorgeschrieben (§ 4 ArbZG)%3$@",
+        warningBreaksFormat: "Bei mehr als %1$d Std. Arbeit sind %2$d Min. Pause vorgeschrieben (§ 4 ArbZG)%3$@",
         warningLongStretchFormat: "%1$@ ohne Pause – erlaubt sind höchstens 6 Std. am Stück (§ 4 ArbZG)%2$@",
         warningMaxHoursFormat: "%1$@ Arbeitszeit – mehr als 10 Std. am Tag (§ 3 ArbZG)%2$@",
         warningRestFormat: "Ruhezeit nur %1$@ – vorgeschrieben sind 11 Std. (§ 5 ArbZG)%2$@",
@@ -587,7 +593,7 @@ extension TimeTrackingTexts {
         exportFormatCSV: "CSV (Tabelle für Excel)",
         exportFormatPDF: "PDF (zum Drucken)",
         exportTitleFormat: "# %1$@ – Arbeitszeiten %2$@ bis %3$@",
-        exportIntroFormat: "Exportiert am %1$@ um %2$@ Uhr. Arbeitszeit = Zeit, in der der Mac entsperrt war, verrechnet mit den manuellen Korrekturen; Sperren %3$@ zählen als Arbeitszeit. Gezählt wird nur im Arbeitszeitrahmen%4$@. Pausenzeit = Zeit zwischen Beginn und Ende, in der nicht gearbeitet wurde. Der Saldo rechnet wie das Fenster „Aufzeichnungen“ mit den Uhrzeiten in ganzen Minuten.",
+        exportIntroFormat: "Exportiert am %1$@ um %2$@ Uhr. Arbeitszeit = Zeit, in der der Mac entsperrt war, verrechnet mit den manuellen Korrekturen. Sperren %3$@ zählen als Arbeitszeit. Beginn und Ende zeigen die tatsächlichen Uhrzeiten. Für die Arbeitszeit und die Pausen zwischen den angerechneten Abschnitten zählt nur die Zeit im Arbeitszeitrahmen%4$@. Der Saldo rechnet wie das Fenster „Aufzeichnungen“ mit den Uhrzeiten in ganzen Minuten.",
         exportLocksUnderFormat: "unter %d Min.",
         exportLocksUnderMinimum: "unter der Mindestpause",
         exportRulesHeading: "Regeln:",
@@ -621,10 +627,13 @@ extension TimeTrackingTexts {
         importProblemFuture: "Zeiten in der Zukunft",
         importProblemLaterToday: "Zeiten nach der jetzigen Uhrzeit",
         importProblemBoundsReversed: "Arbeitsbeginn nicht vor dem Feierabend",
+        importProblemWorkOverlaps: "überlappende Tätigkeiten ohne Mac",
+        importProblemBreaksOverlap: "überlappende Pausen",
+        importProblemBoundInBreak: "Arbeitsbeginn oder Feierabend innerhalb einer Pause",
         importProblemAbsenceWithEntries: "ganztägige Abwesenheit neben anderen Einträgen",
         refusedStartNotBeforeEndFormat: "Der Arbeitsbeginn muss vor dem Feierabend um %@ Uhr liegen.",
         refusedEndNotAfterStartFormat: "Der Feierabend muss nach dem Arbeitsbeginn um %@ Uhr liegen.",
-        refusedEndBeforeFrameFormat: "Vor %@ Uhr zählt heute noch nichts – der Arbeitszeitrahmen beginnt erst dann. Der gestrige Tag ist mit seinem Rahmen schon zu Ende."
+        refusedInBreakFormat: "Die Zeit liegt in der Pause von %1$@ bis %2$@ Uhr. Bitte beginne nach der Pause oder beende die Arbeit davor."
     )
 }
 
@@ -651,6 +660,8 @@ struct TimeTrackingMenuTexts {
     let statusFreeDay: String
     /// The working-time frame.
     let statusOutsideFormat: String
+    /// The working-time frame; recording runs outside it.
+    let statusOutsideRunningFormat: String
     let statusRunning: String
     let statusIdleFormat: String
     let statusPausedSinceFormat: String
@@ -662,6 +673,8 @@ struct TimeTrackingMenuTexts {
     let breaksToday: String
     let startedToday: String
     let manualStart: String
+    /// The start of work that is set, when an activity lies before it.
+    let startSetToFormat: String
     let weekBalance: String
     let timeAccount: String
 
@@ -687,6 +700,10 @@ struct TimeTrackingMenuTexts {
     let countBreak: String
     let setStart: String
     let endOfWork: String
+    /// During "Pause work": when the break began.
+    let endOfWorkAtLatestFormat: String
+    /// The same time as a choice.
+    let breakStartFormat: String
     let nowFormat: String
     /// Minutes, then the time of day.
     let minutesAgoFormat: String
@@ -712,6 +729,7 @@ struct TimeTrackingMenuTexts {
     let tipPaused: String
     let tipBreak: String
     let tipFreeDay: String
+    let tipFreeDayStopped: String
     let tipOutside: String
     let tipClosed: String
     let tipAbsent: String
@@ -778,6 +796,7 @@ extension TimeTrackingMenuTexts {
         statusFreeDayStopped: "Day off – recording off",
         statusFreeDay: "Day off – recorded time doesn’t count",
         statusOutsideFormat: "Outside working hours (%@)",
+        statusOutsideRunningFormat: "Recording outside working hours (%@)",
         statusRunning: "Recording",
         statusIdleFormat: "No input since %@ – paused",
         statusPausedSinceFormat: "Recording paused since %@",
@@ -785,8 +804,9 @@ extension TimeTrackingMenuTexts {
         workedToday: "Worked today:",
         ofTargetFormat: "of %@",
         breaksToday: "Breaks today:",
-        startedToday: "Started today:",
+        startedToday: "First activity:",
         manualStart: "(manual)",
+        startSetToFormat: "(start set to %@)",
         weekBalance: "Balance this week:",
         timeAccount: "Time account:",
         dbOpenFailed: "The database could not be opened",
@@ -806,6 +826,8 @@ extension TimeTrackingMenuTexts {
         countBreak: "Count a break as working time",
         setStart: "Set start of work",
         endOfWork: "End of work",
+        endOfWorkAtLatestFormat: "End of work at %@ at the latest",
+        breakStartFormat: "When the break began  (%@)",
         nowFormat: "Now  (%@)",
         minutesAgoFormat: "%1$d min ago  (%2$@)",
         otherTime: "Other time…",
@@ -814,7 +836,7 @@ extension TimeTrackingMenuTexts {
         reopenDay: "Undo end of work",
         records: "Records…",
         pauseTitleFormat: "%1$@ – %2$@  (%3$@)",
-        startPrompt: "From when does working time count today? A start before the first unlock counts too.",
+        startPrompt: "From when should work be recorded today? A new start cuts earlier work away from the Mac.",
         endPrompt: "When did work end today? After it nothing counts until tomorrow, unless you undo the end of work.",
         apply: "Apply",
         cancel: "Cancel",
@@ -826,6 +848,7 @@ extension TimeTrackingMenuTexts {
         tipPaused: "paused",
         tipBreak: "on a break",
         tipFreeDay: "day off, recorded time doesn’t count",
+        tipFreeDayStopped: "day off, recording off",
         tipOutside: "outside working hours",
         tipClosed: "done for the day",
         tipAbsent: "absent today",
@@ -864,6 +887,7 @@ extension TimeTrackingMenuTexts {
         statusFreeDayStopped: "Freier Tag – Erfassung aus",
         statusFreeDay: "Freier Tag – Erfassung zählt nicht",
         statusOutsideFormat: "Außerhalb des Arbeitszeitrahmens (%@)",
+        statusOutsideRunningFormat: "Erfassung läuft außerhalb des Arbeitszeitrahmens (%@)",
         statusRunning: "Zeiterfassung läuft",
         statusIdleFormat: "Keine Eingabe seit %@ – pausiert",
         statusPausedSinceFormat: "Zeiterfassung pausiert seit %@",
@@ -871,8 +895,9 @@ extension TimeTrackingMenuTexts {
         workedToday: "Heute gearbeitet:",
         ofTargetFormat: "von %@",
         breaksToday: "Pausen heute:",
-        startedToday: "Beginn heute:",
+        startedToday: "Erste Tätigkeit:",
         manualStart: "(manuell)",
+        startSetToFormat: "(Beginn festgelegt auf %@)",
         weekBalance: "Saldo diese Woche:",
         timeAccount: "Zeitkonto:",
         dbOpenFailed: "Die Datenbank konnte nicht geöffnet werden",
@@ -892,6 +917,8 @@ extension TimeTrackingMenuTexts {
         countBreak: "Pause als Arbeitszeit zählen",
         setStart: "Arbeitsbeginn festlegen",
         endOfWork: "Feierabend",
+        endOfWorkAtLatestFormat: "Feierabend spätestens um %@",
+        breakStartFormat: "Zu Beginn der Unterbrechung  (%@)",
         nowFormat: "Jetzt  (%@)",
         minutesAgoFormat: "Vor %1$d Min.  (%2$@)",
         otherTime: "Andere Uhrzeit …",
@@ -900,7 +927,7 @@ extension TimeTrackingMenuTexts {
         reopenDay: "Feierabend aufheben",
         records: "Aufzeichnungen …",
         pauseTitleFormat: "%1$@ – %2$@ Uhr  (%3$@)",
-        startPrompt: "Ab wann zählt die Arbeitszeit heute? Ein früherer Beginn als das erste Entsperren wird mitgezählt.",
+        startPrompt: "Ab wann soll die Arbeit heute erfasst werden? Eine neue Grenze kürzt frühere Tätigkeiten ohne Mac.",
         endPrompt: "Wann war heute Arbeitsende? Danach zählt bis morgen nichts mehr – bis der Feierabend wieder aufgehoben ist.",
         apply: "Übernehmen",
         cancel: "Abbrechen",
@@ -912,6 +939,7 @@ extension TimeTrackingMenuTexts {
         tipPaused: "pausiert",
         tipBreak: "Pause",
         tipFreeDay: "freier Tag, Erfassung zählt nicht",
+        tipFreeDayStopped: "freier Tag, Erfassung aus",
         tipOutside: "außerhalb des Arbeitszeitrahmens",
         tipClosed: "Feierabend",
         tipAbsent: "heute abwesend",
@@ -1115,6 +1143,7 @@ struct TimeTrackingSettingsStrings {
     let takeOverBackupFormat: String
     let takeOverNoBackup: String
     let takeOverFailedTitle: String
+    let takeOverEncrypted: String
     let resetDefaults: String
     let resetDefaultsCaption: String
     let resetButton: String
@@ -1300,6 +1329,7 @@ extension TimeTrackingSettingsStrings {
         takeOverBackupFormat: " The previous data is backed up in %@.",
         takeOverNoBackup: " There was no previous data to back up.",
         takeOverFailedTitle: "The data could not be taken over",
+        takeOverEncrypted: "Tagwerk’s database is encrypted, and Barforge can’t read it. Turn encryption off in Tagwerk’s settings, then take over the data again.",
         resetDefaults: "Restore defaults",
         resetDefaultsCaption: "Resets all settings of Time Tracking. The records stay.",
         resetButton: "Restore Defaults…",
@@ -1458,6 +1488,7 @@ extension TimeTrackingSettingsStrings {
         takeOverBackupFormat: " Die bisherigen Daten sind gesichert in %@.",
         takeOverNoBackup: " Bisher gab es keine Daten zu sichern.",
         takeOverFailedTitle: "Die Daten konnten nicht übernommen werden",
+        takeOverEncrypted: "Die Datenbank von Tagwerk ist verschlüsselt, Barforge kann sie nicht lesen. Schalte die Verschlüsselung in den Einstellungen von Tagwerk aus und übernimm die Daten dann erneut.",
         resetDefaults: "Standardwerte wiederherstellen",
         resetDefaultsCaption: "Setzt alle Einstellungen der Arbeitszeiterfassung zurück. Die Aufzeichnungen bleiben.",
         resetButton: "Standardwerte …",
@@ -1628,22 +1659,55 @@ struct TimeTrackingRecordsStrings {
     let setManually: String
     let futureText: String
     let uncountedNote: String
-    let inFrameSuffix: String
-    /// `inFrameSuffix` or nothing, then the time.
+    /// First unlock, the working-time frame.
     let startNoteFormat: String
-    let startNoteNone: String
+    /// First unlock, start of the frame after it.
+    let startNoteBeforeFrameFormat: String
+    /// The working-time frame.
+    let frameNoteFormat: String
+    /// Last lock, the working-time frame.
     let endNoteFormat: String
-    let endNoteNone: String
     let endNoteToday: String
+    /// When the running break began.
+    let endNoteBreakFormat: String
+    let midnightHint: String
+    let activityBeforeFormat: String
+    let activityAfterFormat: String
     let startCut: String
     let endCut: String
     let noBreaks: String
+    let breakAutomatic: String
+    let breakManual: String
+    let breakCombined: String
+    let breaksHint: String
+    let changeBreakButton: String
+    let bookBreakButton: String
+    /// The break (`12:00 – 12:45`).
+    let changeBreakTipFormat: String
+    let bookBreakTipFormat: String
+    let removeBreakTipFormat: String
     let to: String
     let add: String
-    let removeBreak: String
     /// Minimum break in minutes.
     let breakMinFormat: String
     let breakOrder: String
+    let breakStale: String
+    let breakOverlap: String
+    let breakNeedsWork: String
+    let breakNotEditable: String
+    let breakInFuture: String
+    let breakNoRoom: String
+    let breakRemoveTitle: String
+    let breakBookButton: String
+    let breakBookText: String
+    let breakRemoveAutomaticText: String
+    let breakRemoveCombinedText: String
+    /// The day, the break with its length, the explanation.
+    let breakWorkInfoFormat: String
+    /// The day, the minimum break in minutes, the explanation.
+    let breakDialogInfoFormat: String
+    let breakChangeAutomaticText: String
+    let breakChangeText: String
     let nothingEntered: String
     let reason: String
     let removeWork: String
@@ -1664,7 +1728,9 @@ struct TimeTrackingRecordsStrings {
     let editSetStart: String
     let editSetEnd: String
     let editAddBreak: String
+    let editChangeBreak: String
     let editRemoveBreak: String
+    let editBookBreak: String
     let editAddWork: String
     let editRemoveWork: String
     let editSetAbsence: String
@@ -1703,6 +1769,7 @@ struct TimeTrackingRecordsStrings {
     let refusedRedoFormat: String
     let whyChangedFormat: String
     let whyOrder: String
+    let whyDuringBreak: String
     let whyAbsenceBesideEntries: String
     let fieldStart: String
     let fieldBreaks: String
@@ -1726,6 +1793,10 @@ struct TimeTrackingRecordsStrings {
     let clearEnd: String
     let clearAbsenceFormat: String
     let clearNothing: String
+    /// The kind of work away from the Mac, since when; ends with a space.
+    let clearEndsAwayFormat: String
+    /// Ends with a space.
+    let clearEndsBreak: String
     let clearAffectsFormat: String
     let clearTodayFreeDay: String
     let clearTodayContinues: String
@@ -1908,7 +1979,7 @@ extension TimeTrackingRecordsStrings {
         helpAbsence: "Vacation, sickness and holidays lower the day’s target, a half day to half; special leave always applies to the whole day. Time off keeps the target, even without working time – the time account goes down accordingly. A whole-day absence only works on a day without other entries: delete them first with “Delete All Entries…” below. A half day also works next to working time – choose “Half Day” for it, also before the kind. Days off (weekend, deselected workdays) have no target and therefore no absence.",
         helpRecordingFormat: "On days off (weekend, deselected workdays) the time recorded automatically only counts as working time once it should count – “Record today” in the panel. Until then the start of work, breaks and the end of work can’t be set; work away from the Mac always counts. %@",
         helpStart: "Without an entry the day starts with the first unlock. If the Mac was locked at the start, the time until the unlock after it counts too; what was recorded before goes. Work away from the Mac before a newly set start goes – the latest entry wins.",
-        helpBreaksFormat: "Locks from %d min on count as breaks by themselves, shorter ones count as working time. Additional breaks can be entered here.",
+        helpBreaksFormat: "Locks from %d min on count as breaks by themselves, shorter ones count as working time. Automatic breaks are gaps between blocks of work. Combined breaks also contain entries made by hand.",
         helpWork: "A call, meeting or appointment while the Mac was locked: these times count as working time. A break in that time goes.",
         helpEnd: "Without an entry the day ends with the last lock. If the Mac was locked at the end of work, the time since the lock before it counts too; what was recorded after goes. Work away from the Mac after a newly set end of work goes – the latest entry wins.",
         helpRecordedFormat: "Times the Mac was unlocked. Only what lies within working hours (%@) counts. The triangle shows and hides the single times – for all days.",
@@ -1935,20 +2006,46 @@ extension TimeTrackingRecordsStrings {
         setManually: "Set manually",
         futureText: "On future days only an absence can be entered – times once the day has come.",
         uncountedNote: "Only once the recorded time counts (see “Recording” above).",
-        inFrameSuffix: " within working hours",
-        startNoteFormat: "Without an entry the first unlock%1$@ at %2$@ applies. If the Mac was locked at the start, the time until the unlock after it counts too.",
-        startNoteNone: "Without an entry the first unlock of the Mac within working hours applies.",
-        endNoteFormat: "Without an entry the last lock%1$@ at %2$@ applies. If the Mac was locked at the end of work, the time since the lock before it counts too.",
-        endNoteNone: "Without an entry the last lock of the Mac within working hours applies.",
-        endNoteToday: "Without an entry the last lock applies. After the end of work nothing more is recorded today.",
+        startNoteFormat: "First unlock at %1$@. Only time within working hours (%2$@) counts.",
+        startNoteBeforeFrameFormat: "First unlock at %1$@. Working hours begin at %2$@.",
+        frameNoteFormat: "Only time within working hours (%@) counts.",
+        endNoteFormat: "Last lock at %1$@. Only time within working hours (%2$@) counts.",
+        endNoteToday: "Without an entry the last lock applies. After the end of work recording goes on, but nothing counts any more.",
+        endNoteBreakFormat: "During the break, the latest end of work is %@.",
+        midnightHint: "In the end field, 00:00 stands for 24:00.",
+        activityBeforeFormat: "First activity at %@, before the start of work that is set.",
+        activityAfterFormat: "Last activity until %@, after the end of work that is set.",
         startCut: "Work away from the Mac before the start of work was removed – the latest entry wins. ⌘Z takes it back.",
         endCut: "Work away from the Mac after the end of work was removed – the latest entry wins. ⌘Z takes it back.",
-        noBreaks: "No breaks entered",
+        noBreaks: "No breaks",
+        breakAutomatic: "Automatic",
+        breakManual: "Manual",
+        breakCombined: "Combined",
+        breaksHint: "The figure above only counts breaks between working times that count.",
+        changeBreakButton: "Change…",
+        bookBreakButton: "Work Away from the Mac…",
+        changeBreakTipFormat: "Change break %@",
+        bookBreakTipFormat: "Record break %@ as work away from the Mac",
+        removeBreakTipFormat: "Remove break %@",
         to: "to",
         add: "Add",
-        removeBreak: "Remove Break",
         breakMinFormat: "A break lasts at least %d min (see Settings).",
         breakOrder: "The end of the break must be after its start.",
+        breakStale: "The break has changed in the meantime. Open it again.",
+        breakOverlap: "The break overlaps another break.",
+        breakNeedsWork: "The break must lie within a block of work. At the edge of the day, change the start or end of work instead.",
+        breakNotEditable: "The break can’t be changed on this day.",
+        breakInFuture: "The break lies in the future.",
+        breakNoRoom: "A break needs a block of work that is long enough.",
+        breakRemoveTitle: "Remove break?",
+        breakBookButton: "Record as Work",
+        breakBookText: "The activity applies to the whole break and replaces earlier entries of work away from the Mac in it.",
+        breakRemoveAutomaticText: "The whole break is recorded as work away from the Mac.",
+        breakRemoveCombinedText: "The break entered by hand goes, and work entered below it shows again. The reason only applies to the automatic gaps.",
+        breakWorkInfoFormat: "%1$@ · %2$@\n%3$@ Only time within working hours counts.",
+        breakDialogInfoFormat: "%1$@ · at least %2$d min\n%3$@",
+        breakChangeAutomaticText: "Parts of the automatic break that become free are recorded as work away from the Mac with the chosen reason.",
+        breakChangeText: "Work rests during the break. When it is removed, the original activity applies again.",
         nothingEntered: "Nothing entered",
         reason: "Reason",
         removeWork: "Remove Work Away from the Mac",
@@ -1965,7 +2062,9 @@ extension TimeTrackingRecordsStrings {
         editSetStart: "Change Start of Work",
         editSetEnd: "Change End of Work",
         editAddBreak: "Add Break",
+        editChangeBreak: "Change Break",
         editRemoveBreak: "Remove Break",
+        editBookBreak: "Record Break as Work Away from the Mac",
         editAddWork: "Add Work Away from the Mac",
         editRemoveWork: "Remove Work Away from the Mac",
         editSetAbsence: "Change Absence",
@@ -1997,6 +2096,7 @@ extension TimeTrackingRecordsStrings {
         refusedRedoFormat: "%1$@ can no longer be redone – %2$@. The day stays as it is.",
         whyChangedFormat: "changed differently since: %@",
         whyOrder: "the start of work would then not be before the end of work",
+        whyDuringBreak: "the start or end of work would lie within a break",
         whyAbsenceBesideEntries: "the full-day absence would then stand next to entries recorded since",
         fieldStart: "start of work",
         fieldBreaks: "breaks",
@@ -2017,6 +2117,8 @@ extension TimeTrackingRecordsStrings {
         clearEnd: "the end of work set by hand",
         clearAbsenceFormat: "the absence “%@”",
         clearNothing: "nothing",
+        clearEndsAwayFormat: "“%1$@” since %2$@ ends and is deleted. ",
+        clearEndsBreak: "The running break ends. ",
         clearAffectsFormat: "This affects %@.",
         clearTodayFreeDay: " Automatic recording stays off today until “Record today” is chosen in the panel.",
         clearTodayContinues: " Automatic recording then goes on from now.",
@@ -2161,7 +2263,7 @@ extension TimeTrackingRecordsStrings {
         helpAbsence: "Urlaub, Krankheit und Feiertag senken das Soll des Tages, ein halber Tag auf die Hälfte; Sonderurlaub gilt immer ganztags. Zeitausgleich lässt das Soll stehen, auch ohne Arbeitszeit – das Zeitkonto sinkt entsprechend. Ganztags geht eine Abwesenheit nur an einem Tag ohne andere Einträge: Die löscht man vorher mit „Alle Einträge löschen …“ unten; ein halber Tag geht auch neben Arbeitszeit – dafür „Halber Tag“ wählen, auch vor der Art. An freien Tagen (Wochenende, abgewählte Arbeitstage) gibt es kein Soll und deshalb keine Abwesenheit.",
         helpRecordingFormat: "An freien Tagen (Wochenende, abgewählte Arbeitstage) zählt die automatisch erfasste Zeit erst als Arbeitszeit, wenn sie gezählt werden soll – im Panel „Heute erfassen“. Bis dahin lassen sich Arbeitsbeginn, Pausen und Feierabend nicht festlegen; Arbeit ohne Mac zählt immer. %@",
         helpStart: "Ohne Angabe beginnt der Tag mit dem ersten Entsperren. War der Mac zum Beginn gesperrt, zählt die Zeit bis zum Entsperren danach mit; was davor erfasst wurde, entfällt. Arbeit ohne Mac vor einem neu festgelegten Beginn entfällt – die letzte Angabe gilt.",
-        helpBreaksFormat: "Sperren ab %d Min. gelten automatisch als Pause, kürzere zählen zur Arbeitszeit. Hier lassen sich zusätzliche Pausen eintragen.",
+        helpBreaksFormat: "Sperren ab %d Min. gelten automatisch als Pause, kürzere zählen zur Arbeitszeit. Automatische Pausen sind Lücken zwischen Arbeitsabschnitten. Kombinierte Pausen enthalten auch manuelle Einträge.",
         helpWork: "Telefonat, Meeting oder Termin bei gesperrtem Mac: Diese Zeiten zählen als Arbeitszeit. Eine Pause in dieser Zeit entfällt.",
         helpEnd: "Ohne Angabe endet der Tag mit dem letzten Sperren. War der Mac zum Feierabend gesperrt, zählt die Zeit seit dem Sperren davor mit; was danach erfasst wurde, entfällt. Arbeit ohne Mac nach einem neu festgelegten Feierabend entfällt – die letzte Angabe gilt.",
         helpRecordedFormat: "Zeiten, in denen der Mac entsperrt war. Gezählt wird nur im Arbeitszeitrahmen (%@). Das Dreieck klappt die einzelnen Zeiten auf und zu – für alle Tage.",
@@ -2188,20 +2290,46 @@ extension TimeTrackingRecordsStrings {
         setManually: "Manuell festlegen",
         futureText: "An künftigen Tagen lässt sich nur eine Abwesenheit eintragen – Zeiten erst, wenn der Tag da ist.",
         uncountedNote: "Erst wenn die erfasste Zeit zählt (siehe „Erfassung“ oben).",
-        inFrameSuffix: " im Arbeitszeitrahmen",
-        startNoteFormat: "Ohne Angabe gilt das erste Entsperren%1$@ um %2$@ Uhr. War der Mac zum Beginn gesperrt, zählt die Zeit bis zum Entsperren danach mit.",
-        startNoteNone: "Ohne Angabe gilt das erste Entsperren des Macs im Arbeitszeitrahmen.",
-        endNoteFormat: "Ohne Angabe gilt das letzte Sperren%1$@ um %2$@ Uhr. War der Mac zum Feierabend gesperrt, zählt die Zeit seit dem Sperren davor mit.",
-        endNoteNone: "Ohne Angabe gilt das letzte Sperren des Macs im Arbeitszeitrahmen.",
-        endNoteToday: "Ohne Angabe gilt das letzte Sperren. Mit Feierabend wird heute nichts mehr erfasst.",
+        startNoteFormat: "Erstes Entsperren um %1$@ Uhr. Angerechnet wird nur die Zeit im Rahmen %2$@.",
+        startNoteBeforeFrameFormat: "Erstes Entsperren um %1$@ Uhr. Der Arbeitszeitrahmen beginnt um %2$@ Uhr.",
+        frameNoteFormat: "Angerechnet wird nur die Zeit im Rahmen %@.",
+        endNoteFormat: "Letztes Sperren um %1$@ Uhr. Angerechnet wird nur die Zeit im Rahmen %2$@.",
+        endNoteToday: "Ohne Angabe gilt das letzte Sperren. Nach Feierabend wird weiter aufgezeichnet, aber nicht mehr gezählt.",
+        endNoteBreakFormat: "Während der Unterbrechung ist der späteste Feierabend um %@ Uhr.",
+        midnightHint: "Im Endfeld steht 00:00 für 24:00 Uhr.",
+        activityBeforeFormat: "Erste Tätigkeit um %@ Uhr, vor dem festgelegten Beginn.",
+        activityAfterFormat: "Letzte Tätigkeit bis %@ Uhr, nach dem festgelegten Feierabend.",
         startCut: "Arbeit ohne Mac vor dem Arbeitsbeginn ist entfallen – die letzte Angabe gilt. ⌘Z nimmt das zurück.",
         endCut: "Arbeit ohne Mac nach dem Feierabend ist entfallen – die letzte Angabe gilt. ⌘Z nimmt das zurück.",
-        noBreaks: "Keine Pausen eingetragen",
+        noBreaks: "Keine Pausen",
+        breakAutomatic: "Automatisch",
+        breakManual: "Manuell",
+        breakCombined: "Kombiniert",
+        breaksHint: "Oben zählen nur Pausen zwischen angerechneten Arbeitszeiten.",
+        changeBreakButton: "Ändern …",
+        bookBreakButton: "Arbeit ohne Mac …",
+        changeBreakTipFormat: "Pause %@ ändern",
+        bookBreakTipFormat: "Pause %@ als Arbeit ohne Mac erfassen",
+        removeBreakTipFormat: "Pause %@ entfernen",
         to: "bis",
         add: "Hinzufügen",
-        removeBreak: "Pause entfernen",
         breakMinFormat: "Eine Pause dauert mindestens %d Min. (siehe Einstellungen).",
         breakOrder: "Das Ende der Pause muss nach ihrem Beginn liegen.",
+        breakStale: "Die Pause hat sich inzwischen geändert. Bitte öffne sie erneut.",
+        breakOverlap: "Die Pause überschneidet sich mit einer anderen Pause.",
+        breakNeedsWork: "Die Pause muss in einem Arbeitsabschnitt liegen. Am Tagesrand bitte Arbeitsbeginn oder Feierabend ändern.",
+        breakNotEditable: "An diesem Tag lässt sich die Pause nicht ändern.",
+        breakInFuture: "Die Pause liegt in der Zukunft.",
+        breakNoRoom: "Für eine Pause wird ein ausreichend langer Arbeitsabschnitt benötigt.",
+        breakRemoveTitle: "Pause entfernen?",
+        breakBookButton: "Als Arbeit erfassen",
+        breakBookText: "Die Tätigkeit gilt für die gesamte Pause und ersetzt dort frühere Einträge ohne Mac.",
+        breakRemoveAutomaticText: "Die gesamte Pause wird als Arbeit ohne Mac erfasst.",
+        breakRemoveCombinedText: "Die manuelle Pause entfällt. Vorhandene Tätigkeiten werden wieder sichtbar. Der Grund gilt nur für die automatischen Lücken.",
+        breakWorkInfoFormat: "%1$@ · %2$@\n%3$@ Angerechnet wird nur die Zeit im Arbeitszeitrahmen.",
+        breakDialogInfoFormat: "%1$@ · mindestens %2$d Min.\n%3$@",
+        breakChangeAutomaticText: "Frei werdende Teile der automatischen Pause werden mit dem gewählten Grund als Arbeit ohne Mac erfasst.",
+        breakChangeText: "Während der Pause ruht die Arbeit. Beim Entfernen gilt wieder die ursprüngliche Tätigkeit.",
         nothingEntered: "Nichts eingetragen",
         reason: "Grund",
         removeWork: "Arbeit ohne Mac entfernen",
@@ -2218,7 +2346,9 @@ extension TimeTrackingRecordsStrings {
         editSetStart: "Arbeitsbeginn ändern",
         editSetEnd: "Feierabend ändern",
         editAddBreak: "Pause eintragen",
+        editChangeBreak: "Pause ändern",
         editRemoveBreak: "Pause entfernen",
+        editBookBreak: "Pause als Arbeit ohne Mac erfassen",
         editAddWork: "Arbeit ohne Mac eintragen",
         editRemoveWork: "Arbeit ohne Mac entfernen",
         editSetAbsence: "Abwesenheit ändern",
@@ -2250,6 +2380,7 @@ extension TimeTrackingRecordsStrings {
         refusedRedoFormat: "%1$@ lässt sich nicht mehr wiederholen – %2$@. Der Tag bleibt, wie er ist.",
         whyChangedFormat: "inzwischen anders geändert: %@",
         whyOrder: "der Arbeitsbeginn läge dann nicht vor dem Feierabend",
+        whyDuringBreak: "Arbeitsbeginn oder Feierabend läge in einer eingetragenen Pause",
         whyAbsenceBesideEntries: "die ganztägige Abwesenheit stünde dann neben inzwischen erfassten Einträgen",
         fieldStart: "Arbeitsbeginn",
         fieldBreaks: "Pausen",
@@ -2270,6 +2401,8 @@ extension TimeTrackingRecordsStrings {
         clearEnd: "den festgelegten Feierabend",
         clearAbsenceFormat: "die Abwesenheit „%@“",
         clearNothing: "nichts",
+        clearEndsAwayFormat: "„%1$@“ seit %2$@ Uhr wird beendet und gelöscht. ",
+        clearEndsBreak: "Die laufende Unterbrechung endet. ",
         clearAffectsFormat: "Das betrifft %@.",
         clearTodayFreeDay: " Die automatische Erfassung bleibt heute aus, bis im Panel „Heute erfassen“ gewählt ist.",
         clearTodayContinues: " Die automatische Erfassung läuft danach ab jetzt weiter.",
@@ -2349,6 +2482,8 @@ struct TimeTrackingWeekStrings {
     let warningsManyDaysFormat: String
     /// The missing target.
     let missingFormat: String
+    /// The missing target, on a day with work that does not count.
+    let missingCountedFormat: String
     /// Short weekday, date.
     let shortDayFormat: String
     /// Short weekday, day, month.
@@ -2364,6 +2499,10 @@ struct TimeTrackingWeekStrings {
     let noteAwayFormat: String
     let noteAwaySuffixFormat: String
     let noteEndManual: String
+    /// The start of work that is set.
+    let noteBeforeStartFormat: String
+    /// The end of work that is set.
+    let noteAfterEndFormat: String
     let now: String
     let notCounted: String
     /// Length of a break.
@@ -2396,14 +2535,14 @@ struct TimeTrackingWeekStrings {
     let startBeforeEndFormat: String
     /// The start of work.
     let endAfterStartFormat: String
-    /// Start and end of the working-time frame.
-    let startFrameFormat: String
-    let endFrameFormat: String
-    /// Minutes.
-    let minDayFormat: String
+    /// When the running break began.
+    let endLimitedByBreakFormat: String
     let startDialogText: String
     let endDialogText: String
     let endDialogToday: String
+    /// When work starts without the manual entry.
+    let startDialogAutoFormat: String
+    let endDialogAutoFormat: String
     /// The day, the explanation.
     let dialogInfoFormat: String
     let apply: String
@@ -2422,6 +2561,16 @@ struct TimeTrackingWeekStrings {
     /// The time.
     let copyTimeFormat: String
     let addWorkHere: String
+    let addBreakHere: String
+    /// Where the break comes from, `spanFormat`.
+    let breakLineFormat: String
+    let changeBreak: String
+    let removeBreak: String
+    /// The same with a question for the reason first.
+    let removeBreakAsk: String
+    let bookBreak: String
+    /// `spanFormat`.
+    let removeBreakFormat: String
     /// The note (or "Work away from the Mac"), `spanFormat`.
     let workLineFormat: String
     let deleteWork: String
@@ -2442,6 +2591,7 @@ struct TimeTrackingWeekStrings {
     /// Day, working time, breaks.
     let axWorkFormat: String
     let axMissingFormat: String
+    let axMissingCountedFormat: String
     let axWarningFormat: String
     /// From, to.
     let axRangeFormat: String
@@ -2451,6 +2601,7 @@ struct TimeTrackingWeekStrings {
     /// Since, duration so far.
     let axRunningFormat: String
     let axWorkSpanFormat: String
+    /// Range, duration, where it comes from.
     let axPauseFormat: String
     let axAway: String
     let axAwayNoteFormat: String
@@ -2484,7 +2635,7 @@ struct TimeTrackingWeekStrings {
     let tipDragTop: String
     let tipDragBottom: String
     let tipHatch: String
-    /// Day, `spanFormat`.
+    /// Day, `spanFormat`, where it comes from.
     let tipGapFormat: String
     /// The day.
     let popoverTitleFormat: String
@@ -2519,8 +2670,8 @@ extension TimeTrackingWeekStrings {
         previousWeekTip: "Previous week (←)",
         nextWeekTip: "Next week (→)",
         todayTip: "Go to the current week (⌘T)",
-        fullFrame: "Whole Working Hours",
-        fullFrameTip: "Show the whole working hours – otherwise only the time worked this week",
+        fullFrame: "Whole Day",
+        fullFrameTip: "Show all 24 hours – otherwise only the time worked this week",
         warningsRowTip: "Click a day with a warning sign to see its warnings",
         titleSameMonthFormat: "Week %1$d  ·  %4$@ %2$d – %3$d, %5$d",
         titleSameYearFormat: "Week %1$d  ·  %3$@ %2$d – %5$@ %4$d, %6$d",
@@ -2531,6 +2682,7 @@ extension TimeTrackingWeekStrings {
         warningsOneDay: "Warnings on 1 day",
         warningsManyDaysFormat: "Warnings on %d days",
         missingFormat: "No working time: the target of %@ counts as a minus. Add times or an absence (right-click).",
+        missingCountedFormat: "No working time that counts. The target of %@ counts as a minus.",
         shortDayFormat: "%1$@, %2$@",
         headerDateFormat: "%1$@ %3$02d-%2$02d",
         clockFormat: "%@",
@@ -2540,6 +2692,8 @@ extension TimeTrackingWeekStrings {
         noteAwayFormat: "Worked away from the Mac %1$@ – %2$@%3$@",
         noteAwaySuffixFormat: " (%@)",
         noteEndManual: "End of work set manually",
+        noteBeforeStartFormat: "Activity before the start of work set to %@",
+        noteAfterEndFormat: "Activity after the end of work set to %@",
         now: "now",
         notCounted: "not counted",
         pauseFormat: "Break %@",
@@ -2560,13 +2714,13 @@ extension TimeTrackingWeekStrings {
         endFuture: "The end of work can’t be in the future.",
         startBeforeEndFormat: "The start of work must be before the end of work (%@).",
         endAfterStartFormat: "The end of work must be after the start of work (%@).",
-        startFrameFormat: "The start of work must be within working hours from %1$@ to %2$@ – working time only counts there (see Settings).",
-        endFrameFormat: "The end of work must be within working hours from %1$@ to %2$@ – working time only counts there (see Settings).",
-        minDayFormat: "At least %d minutes must lie between the start and the end of work.",
+        endLimitedByBreakFormat: "The running break limits the end of work to %@.",
         startDialogText: "Without an entry the day starts with the first unlock. Work away from the Mac before it goes – the latest entry wins.",
         endDialogText: "Without an entry the day ends with the last lock. Work away from the Mac after it goes – the latest entry wins.",
-        endDialogToday: " After the end of work nothing more is recorded today.",
-        dialogInfoFormat: "%1$@: %2$@",
+        endDialogToday: " After the end of work recording goes on, but nothing counts any more.",
+        startDialogAutoFormat: " Without an entry by hand, work starts at %@.",
+        endDialogAutoFormat: " Without an entry by hand, work ends at %@.",
+        dialogInfoFormat: "%1$@ · %2$@ Time outside working hours is shown separately.",
         apply: "Apply",
         workFuture: "No work away from the Mac can be entered on future days.",
         endBeforeStart: "The end must be after the start.",
@@ -2576,6 +2730,13 @@ extension TimeTrackingWeekStrings {
         workDialogTextFormat: "%@: A call, meeting or appointment while the Mac was locked counts as working time. A break in that time goes.",
         copyTimeFormat: "Copy Time %@",
         addWorkHere: "Add Work Away from the Mac…",
+        addBreakHere: "Add Break…",
+        breakLineFormat: "%1$@ · %2$@",
+        changeBreak: "Change Break…",
+        removeBreak: "Remove Break",
+        removeBreakAsk: "Remove Break…",
+        bookBreak: "Record as Work Away from the Mac…",
+        removeBreakFormat: "Remove Break %@",
         workLineFormat: "%1$@ %2$@",
         deleteWork: "Delete Work Away from the Mac",
         changeStart: "Change Start of Work…",
@@ -2589,13 +2750,14 @@ extension TimeTrackingWeekStrings {
         axNoWorkFormat: "%@: no working time",
         axWorkFormat: "%1$@: working time %2$@, breaks %3$@",
         axMissingFormat: "Nothing recorded, balance minus %@",
+        axMissingCountedFormat: "No working time that counts, balance minus %@",
         axWarningFormat: "Warning: %@",
         axRangeFormat: "%1$@ to %2$@",
         axOutsideFormat: "Not counted, outside working hours: %1$@, %2$@",
         axFreeDayFormat: "Not counted, day off: %1$@, %2$@",
         axRunningFormat: "Work since %1$@, running, so far %2$@",
         axWorkSpanFormat: "Work %1$@, %2$@",
-        axPauseFormat: "Break %1$@, %2$@",
+        axPauseFormat: "Break %1$@, %2$@, %3$@",
         axAway: "Work away from the Mac",
         axAwayNoteFormat: "Work away from the Mac, %@",
         axAwaySpanFormat: "%1$@: %2$@",
@@ -2623,7 +2785,7 @@ extension TimeTrackingWeekStrings {
         tipDragTop: "Drag the top edge: move the start of work.",
         tipDragBottom: "Drag the bottom edge: move the end of work.",
         tipHatch: "Click the hatching: delete work away from the Mac.",
-        tipGapFormat: "%1$@\nBreak %2$@\nClick: enter as work away from the Mac (a call or meeting, for example)",
+        tipGapFormat: "%1$@\nBreak %2$@ · %3$@\nClick: work away from the Mac. Right-click: change or remove.",
         popoverTitleFormat: "Warnings for %@"
     )
 
@@ -2633,8 +2795,8 @@ extension TimeTrackingWeekStrings {
         previousWeekTip: "Vorherige Woche (←)",
         nextWeekTip: "Nächste Woche (→)",
         todayTip: "Zur aktuellen Woche (⌘T)",
-        fullFrame: "Ganzer Rahmen",
-        fullFrameTip: "Den ganzen Arbeitszeitrahmen zeigen – sonst nur die Zeit, in der in dieser Woche gearbeitet wurde",
+        fullFrame: "Ganzer Tag",
+        fullFrameTip: "Alle 24 Stunden zeigen – sonst nur die Zeit, in der in dieser Woche gearbeitet wurde",
         warningsRowTip: "Tage mit Warnschild anklicken, um die Hinweise zu sehen",
         titleSameMonthFormat: "KW %1$d  ·  %2$d. – %3$d. %4$@ %5$d",
         titleSameYearFormat: "KW %1$d  ·  %2$d. %3$@ – %4$d. %5$@ %6$d",
@@ -2645,6 +2807,7 @@ extension TimeTrackingWeekStrings {
         warningsOneDay: "Hinweise an 1 Tag",
         warningsManyDaysFormat: "Hinweise an %d Tagen",
         missingFormat: "Keine Arbeitszeit: Das Soll von %@ zählt als Minus. Zeiten oder eine Abwesenheit nachtragen (Rechtsklick).",
+        missingCountedFormat: "Keine angerechnete Arbeitszeit. Das Soll von %@ zählt als Minus.",
         shortDayFormat: "%1$@, %2$@",
         headerDateFormat: "%1$@ %2$02d.%3$02d.",
         clockFormat: "%@ Uhr",
@@ -2654,6 +2817,8 @@ extension TimeTrackingWeekStrings {
         noteAwayFormat: "ohne Mac gearbeitet %1$@ – %2$@%3$@",
         noteAwaySuffixFormat: " (%@)",
         noteEndManual: "Feierabend manuell festgelegt",
+        noteBeforeStartFormat: "Tätigkeit vor dem festgelegten Arbeitsbeginn um %@ Uhr",
+        noteAfterEndFormat: "Tätigkeit nach dem festgelegten Feierabend um %@ Uhr",
         now: "jetzt",
         notCounted: "nicht gezählt",
         pauseFormat: "Pause %@",
@@ -2674,13 +2839,13 @@ extension TimeTrackingWeekStrings {
         endFuture: "Der Feierabend kann nicht in der Zukunft liegen.",
         startBeforeEndFormat: "Der Arbeitsbeginn muss vor dem Feierabend (%@ Uhr) liegen.",
         endAfterStartFormat: "Der Feierabend muss nach dem Arbeitsbeginn (%@ Uhr) liegen.",
-        startFrameFormat: "Der Arbeitsbeginn muss im Arbeitszeitrahmen von %1$@ bis %2$@ Uhr liegen – nur dort zählt Arbeitszeit (siehe Einstellungen).",
-        endFrameFormat: "Der Feierabend muss im Arbeitszeitrahmen von %1$@ bis %2$@ Uhr liegen – nur dort zählt Arbeitszeit (siehe Einstellungen).",
-        minDayFormat: "Zwischen Arbeitsbeginn und Feierabend müssen mindestens %d Minuten liegen.",
+        endLimitedByBreakFormat: "Die Unterbrechung begrenzt den Feierabend auf %@ Uhr.",
         startDialogText: "Ohne Angabe beginnt der Tag mit dem ersten Entsperren. Arbeit ohne Mac davor entfällt – die letzte Angabe gilt.",
         endDialogText: "Ohne Angabe endet der Tag mit dem letzten Sperren. Arbeit ohne Mac danach entfällt – die letzte Angabe gilt.",
-        endDialogToday: " Mit Feierabend wird heute nichts mehr erfasst.",
-        dialogInfoFormat: "%1$@: %2$@",
+        endDialogToday: " Nach Feierabend wird weiter aufgezeichnet, aber nicht mehr gezählt.",
+        startDialogAutoFormat: " Ohne manuelle Angabe beginnt die Arbeit um %@ Uhr.",
+        endDialogAutoFormat: " Ohne manuelle Angabe endet die Arbeit um %@ Uhr.",
+        dialogInfoFormat: "%1$@ · %2$@ Zeit außerhalb des Arbeitszeitrahmens wird separat angezeigt.",
         apply: "Übernehmen",
         workFuture: "An künftigen Tagen lässt sich keine Arbeit ohne Mac eintragen.",
         endBeforeStart: "Das Ende muss nach dem Beginn liegen.",
@@ -2690,6 +2855,13 @@ extension TimeTrackingWeekStrings {
         workDialogTextFormat: "%@: Telefonat, Meeting oder Termin bei gesperrtem Mac zählt als Arbeitszeit. Eine Pause in dieser Zeit entfällt.",
         copyTimeFormat: "Uhrzeit %@ kopieren",
         addWorkHere: "Arbeit ohne Mac eintragen …",
+        addBreakHere: "Pause eintragen …",
+        breakLineFormat: "%1$@ · %2$@",
+        changeBreak: "Pause ändern …",
+        removeBreak: "Pause entfernen",
+        removeBreakAsk: "Pause entfernen …",
+        bookBreak: "Als Arbeit ohne Mac erfassen …",
+        removeBreakFormat: "Pause %@ entfernen",
         workLineFormat: "%1$@ %2$@",
         deleteWork: "Arbeit ohne Mac löschen",
         changeStart: "Arbeitsbeginn ändern …",
@@ -2703,13 +2875,14 @@ extension TimeTrackingWeekStrings {
         axNoWorkFormat: "%@: keine Arbeitszeit",
         axWorkFormat: "%1$@: Arbeitszeit %2$@, Pausen %3$@",
         axMissingFormat: "Nichts erfasst, Saldo minus %@",
+        axMissingCountedFormat: "Keine angerechnete Arbeitszeit, Saldo minus %@",
         axWarningFormat: "Hinweis: %@",
         axRangeFormat: "%1$@ bis %2$@ Uhr",
         axOutsideFormat: "Nicht gezählt, außerhalb des Arbeitszeitrahmens: %1$@, %2$@",
         axFreeDayFormat: "Nicht gezählt, freier Tag: %1$@, %2$@",
         axRunningFormat: "Arbeit seit %1$@, läuft, bisher %2$@",
         axWorkSpanFormat: "Arbeit %1$@, %2$@",
-        axPauseFormat: "Pause %1$@, %2$@",
+        axPauseFormat: "Pause %1$@, %2$@, %3$@",
         axAway: "Arbeit ohne Mac",
         axAwayNoteFormat: "Arbeit ohne Mac, %@",
         axAwaySpanFormat: "%1$@: %2$@",
@@ -2737,7 +2910,7 @@ extension TimeTrackingWeekStrings {
         tipDragTop: "Oberkante ziehen: Arbeitsbeginn verschieben.",
         tipDragBottom: "Unterkante ziehen: Feierabend verschieben.",
         tipHatch: "Klick auf die Schraffur: Arbeit ohne Mac löschen.",
-        tipGapFormat: "%1$@\nPause %2$@\nKlick: als Arbeit ohne Mac eintragen (z. B. Telefonat oder Meeting)",
+        tipGapFormat: "%1$@\nPause %2$@ · %3$@\nKlick für Arbeit ohne Mac, Rechtsklick zum Ändern oder Entfernen.",
         popoverTitleFormat: "Hinweise für %@"
     )
 }

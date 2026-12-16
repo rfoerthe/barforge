@@ -32,6 +32,15 @@ enum TimeTrackingWeekTests {
         fullDayAbsenceLocksTheColumn(suite)
         ruleWarningsPerDay(suite)
         runningBlockToday(suite)
+        earlyPauseIsEditableWithoutExtendingOverTheMeeting(suite)
+        entirelyOutsideMeetingKeepsLabelAndTiming(suite)
+        consistencyOnlyTheLatestBlockIsRunningAtFrameEdges(suite)
+        consistencyShortWorkIsIncludedInWeeklyBalance(suite)
+        consistencyWeekWithOnlyOutsideTimeKeepsZeroBalance(suite)
+        lastMinuteIsAvailableWithoutCuttingTheBlock(suite)
+        breakInWorkAndMeeting(suite)
+        startInFrameDropsWorkAfterMidnight(suite)
+        dragAcrossFramePreservesActualEdgesAndLimitsCredit(suite)
 
         englishTexts(suite)
     }
@@ -86,10 +95,10 @@ enum TimeTrackingWeekTests {
     }
 
     private static func hoursCoverFrameAndOutsideWork(_ suite: TestSuite) {
-        suite.expect(same(TTWeekLayout.hourRange(TTSettings(), [], now: nil, compact: false), (7, 22)),
-                     "week hours: the default frame")
+        suite.expect(same(TTWeekLayout.hourRange(TTSettings(), [], now: nil, compact: false), (0, 24)),
+                     "week hours: the whole day")
         let s = TTSettings().withRules(TTWorkRules(frameFrom: h(6, 30), frameTo: h(18, 15)))
-        suite.expect(same(TTWeekLayout.hourRange(s, [], now: nil, compact: false), (6, 19)), "week hours: a frame of its own")
+        suite.expect(same(TTWeekLayout.hourRange(s, [], now: nil, compact: false), (0, 24)), "week hours: the whole day with a frame of its own")
         // Without work the compact grid shows the whole frame too.
         suite.expect(same(TTWeekLayout.hourRange(s, [], now: h(10, 0), compact: true), (6, 19)),
                      "week hours: compact without work")
@@ -98,10 +107,10 @@ enum TimeTrackingWeekTests {
         d.addPeriod(from: h(5, 40), to: h(9, 0))
         d.addPeriod(from: h(21, 0), to: h(22, 30))
         let cols = columns([d], at(date(2026, 11, 18), 9, 0))
-        suite.expect(same(TTWeekLayout.hourRange(TTSettings(), cols, now: nil, compact: false), (5, 23)),
-                     "week hours: outside work widens the frame")
-        // Compact reaches just as far: the work outside belongs to it.
-        suite.expect(same(TTWeekLayout.hourRange(TTSettings(), cols, now: nil, compact: true), (5, 23)),
+        suite.expect(same(TTWeekLayout.hourRange(TTSettings(), cols, now: nil, compact: false), (0, 24)),
+                     "week hours: the whole day with outside work")
+        // Compact reaches as far as the work outside, with two hours of room.
+        suite.expect(same(TTWeekLayout.hourRange(TTSettings(), cols, now: nil, compact: true), (3, 24)),
                      "week hours: compact with outside work")
         let outside = cols[1].blocks.filter { $0.kind == .outside }.map(\.span)
         suite.expect(outside == [TTSpan(h(5, 40), h(7, 0)), TTSpan(h(22, 0), h(22, 30))], "week: outside blocks \(outside)")
@@ -144,12 +153,12 @@ enum TimeTrackingWeekTests {
             for (from, to) in periods { d.addPeriod(from: from, to: to) }
             return columns([d], at(date(2026, 11, 22), 9, 0))
         }
-        // 08:27–17:04: an hour of room before (but not before the frame) and after.
+        // 08:27–17:04: two hours of room, also for a correction before 07:00.
         let cols = week([(h(8, 27), h(12, 0)), (h(12, 45), h(17, 4))])
-        suite.expect(same(TTWeekLayout.hourRange(s, cols, now: nil, compact: true), (7, 19)), "compact: room around the work")
-        suite.expect(same(TTWeekLayout.hourRange(s, cols, now: nil, compact: false), (7, 22)), "compact: whole frame")
+        suite.expect(same(TTWeekLayout.hourRange(s, cols, now: nil, compact: true), (6, 20)), "compact: room around the work")
+        suite.expect(same(TTWeekLayout.hourRange(s, cols, now: nil, compact: false), (0, 24)), "compact: off, the whole day")
         // In the running week "now" belongs to it.
-        suite.expect(same(TTWeekLayout.hourRange(s, cols, now: h(20, 10), compact: true), (7, 22)), "compact: up to now")
+        suite.expect(same(TTWeekLayout.hourRange(s, cols, now: h(20, 10), compact: true), (6, 23)), "compact: up to now")
         // A short day: filled up to the minimum height, within the frame.
         let short = week([(h(10, 0), h(12, 0))])
         let (h0, h1) = TTWeekLayout.hourRange(s, short, now: nil, compact: true)
@@ -224,12 +233,13 @@ enum TimeTrackingWeekTests {
         // Before the start and after the end: 30 minutes from the click (5-minute grid).
         suite.expect(preset(c, h(7, 13), now(20, 0)) == TTSpan(h(7, 10), h(7, 40)), "preset: before the start")
         suite.expect(preset(c, h(18, 2), now(20, 0)) == TTSpan(h(18, 0), h(18, 30)), "preset: after the end")
+        suite.expect(preset(c, h(7, 55), now(20, 0)) == TTSpan(h(7, 45), h(8, 0)), "preset: up to the block")
         // Nothing on a block.
         suite.expect(preset(c, h(9, 0), now(20, 0)) == nil, "preset: nothing on a block")
         // Today not in the future; the end at most now. Shortly before now the
         // preset would stay under the minimum: it starts earlier then.
         suite.expect(preset(c, h(17, 50), now(18, 0)) == TTSpan(h(17, 45), h(18, 0)), "preset: earlier before now")
-        suite.expect(preset(c, h(17, 2), now(17, 10)) == TTSpan(h(17, 0), h(17, 10)), "preset: not into the block")
+        suite.expect(preset(c, h(17, 2), now(17, 10)) == nil, "preset: too short and not a whole break")
         suite.expect(preset(c, h(18, 5), now(18, 0)) == nil, "preset: not after now")
         // Not on future days, on a free day in the past yes.
         suite.expect(preset(cols[2], h(9, 0), now(20, 0)) == nil, "preset: not on a future day")
@@ -240,9 +250,9 @@ enum TimeTrackingWeekTests {
                      "free spans: before, between, after")
         suite.expect(TTWeekLayout.freeSpans(c, now: now(18, 0)).last == TTSpan(h(17, 0), h(18, 0)), "free spans: until now")
         suite.expect(TTWeekLayout.freeSpans(cols[2], now: now(20, 0)).isEmpty, "free spans: none in the future")
-        suite.expect(TTWeekLayout.freeSpans(cols[0], now: now(20, 0)) == [TTSpan(0, h(23, 59))], "free spans: a whole day")
-        // At most until 23:59 (and earlier for it).
-        suite.expect(preset(cols[0], h(23, 50), now(20, 0)) == TTSpan(h(23, 40), h(23, 59)), "preset: until 23:59")
+        suite.expect(TTWeekLayout.freeSpans(cols[0], now: now(20, 0)) == [TTSpan(0, TTLimits.dayEnd)], "free spans: a whole day")
+        // At most until 24:00 (and earlier for it).
+        suite.expect(preset(cols[0], h(23, 50), now(20, 0)) == TTSpan(h(23, 45), TTLimits.dayEnd), "preset: until 24:00")
         // A longer minimum: the preset at least that long.
         suite.expect(preset(c, h(18, 2), now(20, 0), 45 * 60) == TTSpan(h(18, 0), h(18, 45)), "preset: longer minimum")
     }
@@ -294,6 +304,16 @@ enum TimeTrackingWeekTests {
         free.preset = TTSpan(h(12, 0), h(12, 30))
         suite.expect(titles(free, true) == ["Di, 17.11.2026", "", "Tag bearbeiten", "Arbeit ohne Mac eintragen …"],
                      "menu: add work in a free area")
+        // An automatic gap offers the same three actions as the inspector.
+        var locked = TTDay(date: d)
+        locked.addPeriod(from: h(8, 0), to: h(12, 0))
+        locked.addPeriod(from: h(12, 45), to: h(17, 0))
+        let s = snap([locked], at(d, 18, 0), false)
+        var gap = free
+        gap.pause = TTWeekLayout.breakAction(locked, TTWeekLayout.column(s.days, s, date: d), at: h(12, 30), s)
+        suite.expect(titles(gap, false) == ["Di, 17.11.2026", "", "Automatisch · 12:00 – 12:45 Uhr (45 Min.)",
+                                            "Pause ändern …", "Pause entfernen …", "Als Arbeit ohne Mac erfassen …"],
+                     "menu: an automatic break: \(titles(gap, false))")
         // Work away from the Mac: with its span, delete.
         var work = plain
         work.work = TTWeekWorkHit(block: TTSpan(h(14, 0), h(14, 45)), note: "Meeting")
@@ -376,11 +396,11 @@ enum TimeTrackingWeekTests {
         let start = e?.get(.start)
         suite.expect(start?.value == h(7, 30) && start?.auto == h(8, 12) && start?.manual == true, "edges: get(.start)")
         suite.expect(cols[0].edges == nil, "edges: nothing to move without working time")
-        // Only worked outside the frame: nothing that counts, so no edges.
+        // Entirely outside the frame the start can move too.
         var early = TTDay(date: date(2026, 11, 18))
         early.addPeriod(from: h(5, 0), to: h(6, 30))
         cols = columns([early], at(date(2026, 11, 18), 20, 0))
-        suite.expect(cols[2].edges == nil, "edges: none outside the frame")
+        suite.expect(cols[2].edges?.start == h(5, 0), "edges: outside the frame")
         // Still running today: the end is "now".
         var today = TTDay(date: date(2026, 11, 17))
         today.addPeriod(from: h(8, 0), to: h(9, 30))
@@ -389,23 +409,27 @@ enum TimeTrackingWeekTests {
     }
 
     private static func draggingSnapsAndStaysInLimits(_ suite: TestSuite) {
-        let s = TTWorkRules.default // frame 07:00–22:00
         let e = edges(h(8, 12), h(17, 0))
         let grid = (h(7, 0), h(19, 0))
-        let past = TTLimits.dayEnd - 60
-        suite.expect(same(TTWeekLayout.dragLimits(e, .start, s, limit: past, grid: grid), (h(7, 0), h(16, 55))),
+        let past = TTLimits.dayEnd
+        suite.expect(same(TTWeekLayout.dragLimits(e, .start, limit: past, grid: grid), (h(7, 0), h(16, 59))),
                      "drag limits: start")
-        suite.expect(same(TTWeekLayout.dragLimits(e, .end, s, limit: past, grid: grid), (h(8, 17), h(19, 0))),
+        suite.expect(same(TTWeekLayout.dragLimits(e, .end, limit: past, grid: grid), (h(8, 13), h(19, 0))),
                      "drag limits: end")
         // Today at most until now (to the minute), in the future not at all.
-        suite.expect(same(TTWeekLayout.dragLimits(e, .end, s, limit: h(17, 20) + 42, grid: grid), (h(8, 17), h(17, 20))),
+        suite.expect(same(TTWeekLayout.dragLimits(e, .end, limit: h(17, 20) + 42, grid: grid), (h(8, 13), h(17, 20))),
                      "drag limits: until now")
-        suite.expect(same(TTWeekLayout.dragLimits(e, .start, s, limit: nil, grid: grid), nil), "drag limits: future")
+        suite.expect(same(TTWeekLayout.dragLimits(e, .start, limit: nil, grid: grid), nil), "drag limits: future")
+        // On a break at most until it began.
+        var paused = e
+        paused.pause = h(12, 0) + 32
+        suite.expect(same(TTWeekLayout.dragLimits(paused, .end, limit: h(13, 0), grid: grid), (h(8, 13), h(12, 0))),
+                     "drag limits: until the break")
         // Bounds with seconds: inwards to whole minutes.
         let odd = edges(h(8, 12) + 23, h(17, 0) + 41)
-        suite.expect(same(TTWeekLayout.dragLimits(odd, .start, s, limit: past, grid: grid), (h(7, 0), h(16, 55))),
+        suite.expect(same(TTWeekLayout.dragLimits(odd, .start, limit: past, grid: grid), (h(7, 0), h(17, 0))),
                      "drag limits: seconds at the start")
-        suite.expect(same(TTWeekLayout.dragLimits(odd, .end, s, limit: past, grid: grid), (h(8, 18), h(19, 0))),
+        suite.expect(same(TTWeekLayout.dragLimits(odd, .end, limit: past, grid: grid), (h(8, 13), h(19, 0))),
                      "drag limits: seconds at the end")
 
         let limits = (lo: h(7, 0), hi: h(16, 55))
@@ -560,11 +584,10 @@ enum TimeTrackingWeekTests {
     }
 
     private static func boundDialogFollowsTheDragLimits(_ suite: TestSuite) {
-        let s = TTWorkRules.default // frame 07:00–22:00
-        let past = TTLimits.dayEnd - 60
+        let past = TTLimits.dayEnd
         let auto = edges(h(8, 12) + 23, h(17, 0) + 41)
         func result(_ e: TTWeekEdges, _ b: TTEditBound, _ at: Int, _ limit: Int?) -> Result<TTBoundChange?, TTWeekRefusal> {
-            TTWeekLayout.dialogResult(e, b, at: at, s, limit: limit, t)
+            TTWeekLayout.dialogResult(e, b, at: at, limit: limit, t)
         }
         // "Apply" without a change: the field shows 08:12, that stays automatic.
         suite.expect(result(auto, .start, h(8, 12), past) == .success(nil), "dialog: unchanged start")
@@ -576,7 +599,7 @@ enum TimeTrackingWeekTests {
         manual.manualStart = true
         suite.expect(result(manual, .start, h(7, 30), past) == .success(nil), "dialog: the same manual value")
         suite.expect(result(manual, .start, h(8, 12), past) == .success(.auto), "dialog: back to automatic")
-        // Refused with a reason: order, frame, minimum distance, future.
+        // Refused with a reason: order, future. The frame is no limit.
         func error(_ b: TTEditBound, _ at: Int, _ limit: Int?) -> String {
             if case let .failure(refusal) = result(auto, b, at, limit) { return refusal.text }
             return ""
@@ -585,12 +608,9 @@ enum TimeTrackingWeekTests {
                      "dialog: start after end")
         suite.expect(error(.end, h(8, 0), past) == "Der Feierabend muss nach dem Arbeitsbeginn (08:12 Uhr) liegen.",
                      "dialog: end before start")
-        suite.expect(error(.start, h(6, 30), past).hasPrefix("Der Arbeitsbeginn muss im Arbeitszeitrahmen von 07:00 bis 22:00 Uhr"),
-                     "dialog: start outside the frame")
-        suite.expect(error(.end, h(22, 30), past).hasPrefix("Der Feierabend muss im Arbeitszeitrahmen"),
-                     "dialog: end outside the frame")
-        suite.expect(error(.start, h(16, 57), past) == "Zwischen Arbeitsbeginn und Feierabend müssen mindestens 5 Minuten liegen.",
-                     "dialog: minimum distance")
+        for (bound, time) in [(TTEditBound.start, h(6, 30)), (.end, h(22, 30)), (.start, h(16, 59))] {
+            suite.expect(result(auto, bound, time, past) == .success(.at(time)), "dialog: \(TTFormat.clock(time)) is allowed")
+        }
         suite.expect(error(.end, h(17, 30), h(17, 20) + 5) == "Der Feierabend kann nicht in der Zukunft liegen.",
                      "dialog: end in the future")
         suite.expect(error(.start, h(7, 30), nil) == "An künftigen Tagen lassen sich keine Zeiten eintragen.",
@@ -598,7 +618,7 @@ enum TimeTrackingWeekTests {
         // Exactly the times that can be dragged too (without the grid).
         for bound in [TTEditBound.start, .end] {
             for limit in [past, h(12, 0) + 30] {
-                guard let (lo, hi) = TTWeekLayout.dragLimits(auto, bound, s, limit: limit, grid: (0, TTLimits.dayEnd)) else {
+                guard let (lo, hi) = TTWeekLayout.dragLimits(auto, bound, limit: limit, grid: (0, TTLimits.dayEnd)) else {
                     suite.expect(false, "dialog: limits for \(bound)")
                     continue
                 }
@@ -617,7 +637,7 @@ enum TimeTrackingWeekTests {
 
     private static func workDialogAcceptsItsOwnPresets(_ suite: TestSuite) {
         let minimum = 30 * 60
-        let past = TTLimits.dayEnd - 60
+        let past = TTLimits.dayEnd
         func input(_ f: Int, _ to: Int, _ preset: TTSpan, _ pauses: [TTSpan], _ limit: Int?) -> Result<TTSpan, TTWeekRefusal> {
             TTWeekLayout.workInput(from: f, to: to, preset: preset, pauses: pauses, minWork: minimum, limit: limit, t)
         }
@@ -686,7 +706,7 @@ enum TimeTrackingWeekTests {
         suite.expect(ofDay(0) == ["Montag, 16. November: keine Arbeitszeit"], "voiceover: an empty day")
         suite.expect(ofDay(1) == ["Dienstag, 17. November: Arbeitszeit 8 Std. 15 Min., Pausen 45 Min.",
                                   "Arbeit 08:00 bis 12:00 Uhr, 4 Std.",
-                                  "Pause 12:00 bis 12:45 Uhr, 45 Min.",
+                                  "Pause 12:00 bis 12:45 Uhr, 45 Min., Automatisch",
                                   "Arbeit 12:45 bis 17:00 Uhr, 4 Std. 15 Min.",
                                   "Arbeit ohne Mac, Meeting: 15:00 bis 17:00 Uhr"], "voiceover: a day \(ofDay(1))")
         suite.expect(items[1].part == .header && items[2].part == .span(TTSpan(h(8, 0), h(12, 0))),
@@ -698,7 +718,7 @@ enum TimeTrackingWeekTests {
         cols = columns([long], at(date(2026, 11, 22), 9, 0))
         items = TTWeekLayout.axItems(cols, t)
         let texts = ofDay(2)
-        suite.expect(texts.first?.hasPrefix("Mittwoch, 18. November: Arbeitszeit 11 Std., Pausen 0 Min. Hinweis: Ab 9 Std.") == true,
+        suite.expect(texts.first?.hasPrefix("Mittwoch, 18. November: Arbeitszeit 11 Std., Pausen 0 Min. Hinweis: Bei mehr als 9 Std.") == true,
                      "voiceover: warnings \(texts.first ?? "")")
         suite.expect(texts.count > 1 && texts[1] == "Arbeit 07:30 bis 18:30 Uhr, 11 Std. Arbeitsbeginn manuell festgelegt",
                      "voiceover: manual start")
@@ -797,6 +817,166 @@ enum TimeTrackingWeekTests {
         let next = date(2026, 11, 23)
         suite.expect(TTWeekLayout.weekSummary(s, monday: next, TTWeekLayout.columns(s, monday: next), t) == "Woche: –",
                      "running: a future week")
+    }
+
+    private static func earlyPauseIsEditableWithoutExtendingOverTheMeeting(_ suite: TestSuite) {
+        let day = date(2026, 11, 16)
+        let now = at(date(2026, 11, 17), 11, 0)
+        var d = TTDay(date: day)
+        d.addWork(from: h(6, 0), to: h(9, 0), note: "Meeting")
+        d.addBreak(from: h(6, 15), to: h(6, 35))
+        let s = snap([d], now, false)
+        let col = TTWeekLayout.column(s.days, s, date: day)
+        let gap = TTSpan(h(6, 15), h(6, 35))
+        suite.expect(col.gaps == [gap], "early break: shown before the frame")
+        suite.expect((col.workSecs, col.pauseSecs) == (h(2, 0), 0), "early break: only the frame counts")
+        let minimum = h(0, 30)
+        let preset = TTWeekLayout.freePreset(col, at: h(6, 20), now: now, minWork: minimum)
+        suite.expect(preset == gap, "early break: the preset is the break")
+        let input = try? TTWeekLayout.workInput(from: gap.from, to: gap.to, preset: gap, pauses: col.gaps, minWork: minimum,
+                                                limit: TTWeekLayout.freeLimit(day, now: now), t).get()
+        suite.expect(input == gap, "early break: taken as it is")
+        let joined = d.joinWorkGaps(from: gap.from, to: gap.to, minPause: s.settings.rules(day).minPause)
+        suite.expect(joined.span == gap, "early break: nothing joins")
+        d.addWork(from: joined.span.from, to: joined.span.to, note: "Telefonat")
+        suite.expect(d.work.count == 3 && d.work.last?.from == h(6, 35) && d.work.last?.note == "Meeting",
+                     "early break: the meeting goes on after the call")
+    }
+
+    private static func entirelyOutsideMeetingKeepsLabelAndTiming(_ suite: TestSuite) {
+        let day = date(2026, 11, 16)
+        var d = TTDay(date: day)
+        d.addWork(from: h(5, 0), to: h(6, 45), note: "Meeting")
+        let s = snap([d], at(date(2026, 11, 17), 10, 0), false)
+        let c = TTWeekLayout.column(s.days, s, date: day)
+        suite.expect(c.workSecs == 0 && c.blocks.first?.kind == .outside, "outside meeting: does not count")
+        let notes = c.blocks.first?.notes.map { $0.text(t) } ?? []
+        suite.expect(notes.contains { $0.contains("Meeting") && $0.contains("05:00") }, "outside meeting: named \(notes)")
+        suite.expect(c.manual.first?.span == TTSpan(h(5, 0), h(6, 45)), "outside meeting: its span")
+        suite.expect(TTWeekLayout.axItems([c], t).first?.text.contains("Nichts erfasst") == false,
+                     "outside meeting: something is recorded")
+    }
+
+    private static func consistencyOnlyTheLatestBlockIsRunningAtFrameEdges(_ suite: TestSuite) {
+        let day = date(2026, 11, 16)
+        for (hh, mm, ss) in [(6, 45, 0), (7, 0, 0), (7, 0, 1), (7, 1, 0), (22, 0, 0), (22, 0, 5), (22, 1, 0)] {
+            let now = at(day, hh, mm, ss)
+            var d = TTDay(date: day)
+            d.addPeriod(from: h(6, 0), to: now.secs)
+            let s = snap([d], now, true)
+            let col = TTWeekLayout.column(s.days, s, date: day)
+            suite.expect(col.blocks.filter(\.running).map(\.to) == [now.secs] && col.edges?.running == true,
+                         "running at \(TTFormat.clockSeconds(now.secs)): only the latest block")
+        }
+    }
+
+    private static func weekBalance(_ s: TTWeekSnapshot) -> Int? {
+        TTWeekLayout.weekSummaryParts(s, monday: week47, TTWeekLayout.columns(s, monday: week47), t).1
+    }
+
+    private static func consistencyShortWorkIsIncludedInWeeklyBalance(_ suite: TestSuite) {
+        var d = TTDay(date: week47)
+        d.addPeriod(from: h(9, 0) + 10, to: h(9, 0) + 50)
+        suite.expect(weekBalance(snap([d], at(week47, 10, 0), false)) == 0, "week balance: 40 seconds")
+    }
+
+    private static func consistencyWeekWithOnlyOutsideTimeKeepsZeroBalance(_ suite: TestSuite) {
+        var d = TTDay(date: week47)
+        d.addPeriod(from: h(6, 0), to: h(6, 45))
+        let s = snap([d], at(week47, 6, 45), true)
+        suite.expect(weekBalance(s) == 0, "week balance: only before the frame")
+        let col = TTWeekLayout.columns(s, monday: week47)[0]
+        suite.expect(col.workSecs == 0 && col.blocks.first?.running == true, "before the frame: runs, does not count")
+    }
+
+    private static func lastMinuteIsAvailableWithoutCuttingTheBlock(_ suite: TestSuite) {
+        let end = TTLimits.dayEnd
+        var d = TTDay(date: week47)
+        d.addWork(from: h(17, 0), to: end, note: "Meeting")
+        guard let e = TTWeekLayout.edges(d, TTSettings(), running: false, now: 0) else {
+            suite.expect(false, "last minute: edges")
+            return
+        }
+        let limit = TTWeekLayout.freeLimit(week47, now: at(date(2026, 11, 17), 10, 0))
+        suite.expect(TTWeekLayout.dragLimits(e, .end, limit: limit, grid: (0, end))?.hi == end, "last minute: up to 24:00")
+        suite.expect(TTWeekLayout.dialogResult(e, .end, at: end, limit: limit, t) == .success(nil), "last minute: unchanged")
+        suite.expect(TTWeekLayout.dialogResult(e, .end, at: end - 60, limit: limit, t) == .success(.at(end - 60)),
+                     "last minute: 23:59 is a change")
+    }
+
+    private static func breakInWorkAndMeeting(_ suite: TestSuite) {
+        let d = date(2026, 11, 17)
+        var day = TTDay(date: d)
+        day.addPeriod(from: h(8, 0), to: h(12, 0))
+        day.addWork(from: h(12, 0), to: h(13, 0), note: "Meeting")
+        var s = snap([day], at(d, 13, 0), true)
+        func action(_ time: Int) -> TTBreakAction? {
+            TTWeekLayout.breakAction(day, TTWeekLayout.column([day], s, date: d), at: time, s)
+        }
+        suite.expect(action(h(10, 4)) == .add(TTSpan(h(10, 0), h(10, 30))), "break action: in recorded work")
+        suite.expect(action(h(12, 58)) == .add(TTSpan(h(12, 30), h(13, 0))), "break action: in the meeting, up to now")
+        suite.expect(action(h(13, 1)) == nil, "break action: none after now")
+        day.addBreak(from: h(9, 0), to: h(9, 15))
+        suite.expect(action(h(9, 5)) == .edit(day.pauseEntries(s.settings)[0]), "break action: an existing break")
+        s.settings = s.settings.withRules(TTWorkRules(minPause: h(0, 45)))
+        suite.expect(action(h(12, 58)) == .add(TTSpan(h(12, 15), h(13, 0))), "break action: at least the minimum break")
+        day.freeDay = .uncounted
+        suite.expect(action(h(12, 15)) == nil, "break action: none on a day that does not count")
+        suite.expect(action(h(9, 5)) == .remove(day.pauseEntries(s.settings)[0]), "break action: but removing works")
+        day.freeDay = nil
+        s.now = at(date(2026, 11, 16), 13, 0)
+        suite.expect(action(h(10, 0)) == nil, "break action: none in the future")
+    }
+
+    private static func startInFrameDropsWorkAfterMidnight(_ suite: TestSuite) {
+        // Worked on until 00:14 from the day before, then from 09:08.
+        var d = TTDay(date: date(2026, 11, 17))
+        d.addPeriod(from: 0, to: h(0, 14))
+        d.addPeriod(from: h(9, 8), to: h(10, 13))
+        let now = at(date(2026, 11, 18), 9, 0)
+        let end = TTLimits.dayEnd
+        guard let e = columns([d], now)[1].edges else {
+            suite.expect(false, "after midnight: edges")
+            return
+        }
+        // The actual edge is 00:00; counted from 09:08.
+        suite.expect(e.start == 0 && e.autoStart == 0 && !e.manualStart, "after midnight: the actual start")
+        // So setting 09:08 is a change, not a reset …
+        suite.expect(TTWeekLayout.dialogResult(e, .start, at: h(9, 8), limit: end, t) == .success(.at(h(9, 8))),
+                     "after midnight: 09:08 in the dialog")
+        suite.expect(TTWeekLayout.dragResult(e, .start, at: h(9, 8)) == .at(h(9, 8)), "after midnight: dragged to 09:08")
+        // … and drops the time after midnight.
+        suite.expect(!d.outsideFrameSpans(TTSettings()).isEmpty, "after midnight: outside the frame")
+        d.setStart(h(9, 8))
+        suite.expect(d.outsideFrameSpans(TTSettings()).isEmpty, "after midnight: gone with the start")
+        guard let e2 = columns([d], now)[1].edges else {
+            suite.expect(false, "after midnight: edges with a start")
+            return
+        }
+        suite.expect(e2.start == h(9, 8) && e2.autoStart == 0 && e2.manualStart, "after midnight: a manual start")
+        suite.expect(TTWeekLayout.dialogResult(e2, .start, at: 0, limit: end, t) == .success(.auto),
+                     "after midnight: back to 00:00")
+    }
+
+    private static func dragAcrossFramePreservesActualEdgesAndLimitsCredit(_ suite: TestSuite) {
+        var d = TTDay(date: date(2026, 11, 17))
+        d.addPeriod(from: h(8, 0), to: h(17, 0))
+        guard let (data, _) = dragTo(d, .start, h(6, 30)), let e = data.cols[1].edges else {
+            suite.expect(false, "across the frame: edges")
+            return
+        }
+        let end = TTLimits.dayEnd
+        suite.expect(e.start == h(6, 30) && data.cols[1].workSecs == h(10, 0), "across the frame: counts from 07:00")
+        suite.expect(TTWeekLayout.dialogResult(e, .start, at: h(6, 30), limit: end, t) == .success(nil),
+                     "across the frame: unchanged in the dialog")
+        if let limits = TTWeekLayout.dragLimits(e, .start, limit: end, grid: (0, end)) {
+            suite.expect(TTWeekLayout.dragValue(h(6, 30), auto: e.autoStart, magnet: 60, fine: false, limits: limits).0
+                            == h(6, 30), "across the frame: stays reachable")
+        } else {
+            suite.expect(false, "across the frame: limits")
+        }
+        suite.expect(data.cols[1].blocks.contains { $0.kind == .outside && $0.from == e.start && $0.to == h(7, 0) },
+                     "across the frame: the outside block")
     }
 
     // MARK: English

@@ -2,85 +2,39 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Roland Foerther
 #
-# Ported from Tagwerk's testdata/generate_testdata.py (MIT, same author): same
+# Ported from Tagwerk 2.0.0's testdata/generate_testdata.py (MIT, same author): same
 # algorithm, same seed handling, same data. Only the docstring, the comments
 # and the report on stderr are English; the Markdown stays Tagwerk's German
 # export format byte for byte (it is a data format that Barforge's import reads).
-"""Generates test data for Barforge's Time Tracking as Markdown (the format of
+"""Rolling test data for Barforge's Time Tracking as Markdown (the format of
 "Tagwerk --export", which Barforge imports) and, with --db, as a ready database.
 
-The period depends on today: it ends yesterday and starts on the first of the month
-18 months before the current one - 18 full calendar months plus the days of the
-current month up to yesterday. Today itself stays empty.
-
-- Absences (table absences), planned per calendar year and entered within the period:
-    Feiertag       the nationwide German public holidays on workdays
-    Urlaub         30 days: Mon-Thu before Good Friday, the Friday after Ascension Day,
-                   two or three weeks in summer (from a Monday in July or early
-                   August), one week in autumn, the workdays from 27 to 30 December, and
-                   Christmas Eve and New Year's Eve as half days (with about 4 h of work);
-                   the rest single days, mostly Monday or Friday
-    Zeitausgleich  6 days (time off in lieu), bridge days first (Friday after a holiday
-                   on Thursday, Monday before one on Tuesday), otherwise Fridays
-    Sonderurlaub   special leave, a whole day every 6 months: in the month 3, 9, 15 ...
-                   months before the current one, on a workday without another absence
-  So no workday stays without an entry - otherwise its target would count as minus.
-- Saturday work: on the Saturday before the week with special leave 4 to 6 h in one go
-  (at most with short locks under 15 min), as a free day with "record today"
-  (correction "Erfassung": free day, counted). Time Tracking reports it as "work on the
-  weekend"; it only enters the balance when the working-time rules say so (default: no).
-- On the other workdays people work between 5 and 10 hours; the week total is
-  39 h +/- 8 % (pro rata with absences and in the first and the current week). On top
-  comes as much overtime as the time off in lieu uses up within the period (about
-  15 min a day): the time account stays close to zero.
-- Lunch breaks and other breaks of 15 min and more are locks; on top come short locks
-  under 15 min, which count as working time.
-- Work away from the Mac (database schema 3, table work_blocks) on about 25 % of the
-  workdays, one kind per day:
-    Meeting        Mac locked 45-90 min, entered afterwards as a meeting
-    Telefonat      a break (20-35 min) counted as a call
-    Sonstiges      Mac locked 30-75 min, without a note ("other")
-    Networking     Mac locked 30-60 min, entered afterwards as networking
-    back to back   a meeting and right after it a call in one lock: two adjoining
-                   blocks (they are not merged)
-    before start   a call before the first unlock
-    after end      a call or meeting after the last lock
-  Blocks entered afterwards (dialog or inspector) start and end on full minutes; only
-  the break counted as a call keeps the seconds of the recorded lock.
-- Built-in rule violations, repeated every six weeks. The six-week cycles count backwards
-  from the current week: it is week 1 of a new cycle, before it lie weeks 6, 5, ... 1 of
-  the previous one and so on back to the start of the period. If the wanted day is a
-  holiday or within an absence, the violation moves to another day of the same week (in
-  a vacation week it is dropped); the partial first week of the period has no built-in
-  violation:
-    Week 2  Tue until 21:2x, Wed from 07:0x     -> rest period under 11 h
-    Week 3  Thu until 22:5x                     -> worked after 22:00
-    Week 4  Mon from 06:1x                      -> worked before 07:00
-    Week 5  Wed 7 h with a 20 min break         -> break too short (30 min needed)
-            Fri 9:20 h with a 30 min break      -> break too short (45 min needed)
-- More than 6 h without a break on about 10 % of the workdays, spread over the period:
-  between 6:10 and 8:45 h of work in one go, interrupted at most by short locks under
-  15 min (they count as working time) -> break too short (30 min needed). These days
-  have no work away from the Mac and no other rule violation.
-  All other days keep the Working Hours Act and the working-time frame; the script
-  checks that itself (as Time Tracking does) and prints an overview on stderr.
+18 full months plus the current month up to yesterday. Random days bring locks,
+work away from the Mac, absences and the six-weekly rule violations. Fixed cases
+(see `scenarios`) also cover corrections, breaks within meetings and the difference
+between actual and counted working time. The weekly budget applies to the workdays
+of each week, pro rata with absences and in partial weeks. Four weeks run with
+other working-time rules (35 h, minimum break 20 min).
 
 Usage (from the project folder; Tools/time-tracking-testdb.sh does this):
     python3 Tools/time-tracking-testdata.py > build/testdata/testdata.md
-    python3 Tools/time-tracking-testdata.py --today 2026-11-18   # another reference day
+    python3 Tools/time-tracking-testdata.py --today 2026-12-13 --seed 20261117
     python3 Tools/time-tracking-testdata.py --db build/testdata/timetracking.db > testdata.md
 
 With --db PATH the script also writes a fresh database in Barforge's schema (Tagwerk's
 schema 3, user_version 3, application_id "BFTT") with exactly the rows Barforge stores
-after importing the same Markdown, plus the marker row settings('barforge_testdata', 1).
+after importing the same Markdown, the sets of working-time rules (Markdown does not
+carry them) and the marker row settings('barforge_testdata', 1).
 """
 
 import argparse
+import calendar
 import datetime as dt
 import os
 import random
 import sqlite3
 import sys
+from dataclasses import dataclass
 
 SEED = 20261117
 MONTHS = 18  # full calendar months before the current month
@@ -95,8 +49,6 @@ TIME_OFF_DAYS = 6  # days of time off in lieu per year
 SPECIAL_LEAVE_EVERY = 6  # months between two days of special leave
 SPECIAL_LEAVE_OFFSET = 3  # months before the current one: the most recent special leave
 SATURDAY_WORK = (4 * 3600, 6 * 3600 - 60)  # work on the Saturday before the special leave
-DAY_TARGET = WEEK_TARGET // 5
-HALF_DAY_WORK = (3 * 3600 + 35 * 60, 4 * 3600 + 15 * 60)  # work on a half vacation day
 WORK_SHARE = 0.25  # share of workdays with work away from the Mac
 NO_BREAK_SHARE = 0.10  # share of workdays with more than 6 h of work without a break
 H = 3600
@@ -114,6 +66,10 @@ KIND_WORK = "Arbeit ohne Mac"
 KIND_ABSENCE = "Abwesenheit"
 KIND_COUNTING = "Erfassung"
 COUNTED_FREE_DAY = "freier Tag, gezählt"
+UNCOUNTED_FREE_DAY = "freier Tag, nicht gezählt"
+SICK = "Krank"
+MIN_WORK = 10 * M
+WEEK_TOLERANCE = 8
 HOLIDAY, VACATION, TIME_OFF, SPECIAL_LEAVE = "Feiertag", "Urlaub", "Zeitausgleich", "Sonderurlaub"
 SATURDAY = "saturday"
 
@@ -131,6 +87,7 @@ REST = "rest period under 11 h"
 OUTSIDE = "outside the working-time frame"
 BREAK_30 = "break under 30 min"
 BREAK_45 = "break under 45 min"
+LONG_STRETCH = "over 6 h in one stretch"
 OVER_10 = "over 10 h"
 WEEKEND = "work on the weekend"
 # Expected warnings per kind
@@ -142,6 +99,12 @@ EXPECTED = {
     "pause_30_long": {BREAK_45},
     NO_BREAK: {BREAK_30},
     SATURDAY: {WEEKEND},
+    "early_meeting": {OUTSIDE},
+    "midnight": {OUTSIDE},
+    "actual_threshold": {BREAK_45, OUTSIDE},
+    "long_stretch": {LONG_STRETCH},
+    "max_work": {OVER_10},
+    "seconds": {WEEKEND},
 }
 VARIANTS = ["meeting", "call_pause", "other", "networking", "back_to_back", "call_morning", "call_evening"]
 # Kinds entered afterwards in a lock: (duration in min from-to, note)
@@ -149,20 +112,11 @@ LOCKED = {
     "meeting": ((45, 90), "Meeting"),
     "other": ((30, 75), ""),
     "networking": ((30, 60), "Networking"),
-    "back_to_back": ((50, 90), "Meeting"),  # split into meeting + call
-}
-VARIANT_NAMES = {
-    "meeting": "meeting (locked)",
-    "call_pause": "break as a call",
-    "other": "other (locked)",
-    "networking": "networking (locked)",
-    "back_to_back": "back to back",
-    "call_morning": "before the start",
-    "call_evening": "after the end",
+    "back_to_back": ((51, 90), "Meeting"),  # split into meeting + call
 }
 
 
-# ---------- Calendar ------------------------------------------------------------
+# ---------- Calendar ----------------------------------------------------------
 
 
 def easter(year):
@@ -229,20 +183,22 @@ def vacation_plan(year, hol, rng):
     autumn = monday_on_or_after(dt.date(year, 10, 5)) + dt.timedelta(weeks=rng.randint(0, 3))
     take(week(autumn, 5))
     # The rest as single days, mostly on a Monday or Friday (long weekend).
-    days = [dt.date(year, 1, 1) + dt.timedelta(days=i) for i in range(365 + (year % 4 == 0))]
+    days = [dt.date(year, 1, 1) + dt.timedelta(days=i) for i in range(365 + calendar.isleap(year))]
     singles = [d for d in days if workday(d) and d not in plan]
     while used() < VACATION_DAYS and singles:
         d = rng.choice(singles)
         if d.weekday() in (0, 4) or rng.random() < 0.3:
             take([d])
         singles.remove(d)
+    if used() != VACATION_DAYS:
+        raise NoFit(f"{year}: not enough vacation days")
     return plan
 
 
 def time_off_plan(year, hol, taken, rng):
     """Time off in lieu of a year: bridge days first, then Fridays (without vacation `taken`)."""
     workday = workday_of(hol)
-    days = [dt.date(year, 1, 1) + dt.timedelta(days=i) for i in range(365 + (year % 4 == 0))]
+    days = [dt.date(year, 1, 1) + dt.timedelta(days=i) for i in range(365 + calendar.isleap(year))]
     free = [d for d in days if workday(d) and d not in taken]
     bridges = [
         d for d in free
@@ -295,9 +251,16 @@ def special_leave_plan(first, last, hol, absences, rng):
             if first <= saturday(d) and d <= last and d.weekday() < 5
             and d not in hol and d not in absences and saturday(d) not in hol
         ]
-        if candidates:
-            d = rng.choice(candidates)
-            out[d] = saturday(d)
+        # With four or five regular days at least four more hours on Saturday
+        # still fit into the +/- 8 % band of the whole week.
+        candidates = [d for d in candidates if sum(
+            saturday(d) - dt.timedelta(days=i) not in absences
+            for i in range(1, 6)
+        ) >= 4]
+        if not candidates:
+            raise NoFit(f"{start}: no free Saturday before the special leave")
+        d = rng.choice(candidates)
+        out[d] = saturday(d)
         back += SPECIAL_LEAVE_EVERY
     return out
 
@@ -312,7 +275,47 @@ def period_for(today):
     return dt.date(months // 12, months % 12 + 1, 1), today - dt.timedelta(days=1)
 
 
-# ---------- Time Tracking's rules rebuilt (Tagwerk src/day.rs, src/rules.rs) ---------
+# ---------- Expected times and rules --------------------------------------------
+
+
+@dataclass(frozen=True)
+class Rules:
+    weekly: int = WEEK_TARGET
+    min_pause: int = MIN_PAUSE
+
+    @property
+    def daily(self):
+        return self.weekly // 5
+
+
+def rule_history(first):
+    # Four full weeks part-time, then today's rules again.
+    start = monday_on_or_after(first) + dt.timedelta(weeks=16)
+    return {dt.date.min: Rules(), start: Rules(35 * H, 20 * M),
+            start + dt.timedelta(weeks=4): Rules()}
+
+
+def rules_on(history, date):
+    return history[max(d for d in history if d <= date)]
+
+
+def target_on(history, absences, date):
+    if date.weekday() >= 5:
+        return 0
+    target = rules_on(history, date).daily
+    kind, half = absences.get(date, (None, False))
+    if kind is None or kind == TIME_OFF:
+        return target
+    return target // 2 if half else 0
+
+
+def shown(spans):
+    """Cut every shown time to minutes first, then add up."""
+    return sum((t // M - f // M) * M for f, t in spans)
+
+
+def signed_time(seconds):
+    return ("+" if seconds >= 0 else "-") + f"{abs(seconds) // H}:{abs(seconds) % H // M:02d}"
 
 
 def union(spans):
@@ -325,10 +328,10 @@ def union(spans):
     return out
 
 
-def fill_gaps(spans):
+def fill_gaps(spans, min_pause):
     out = []
     for f, t in union(spans):
-        if out and f - out[-1][1] < MIN_PAUSE:
+        if out and f - out[-1][1] < min_pause:
             out[-1] = (out[-1][0], max(out[-1][1], t))
         else:
             out.append((f, t))
@@ -340,10 +343,18 @@ def clip(spans, lo, hi):
 
 
 class Day:
-    def __init__(self, periods, blocks=(), kind=None):
+    def __init__(self, periods, blocks=(), kind=None, *, start=None, end=None,
+                 breaks=(), expected=None, counting=None):
         self.periods = list(periods)
-        self.blocks = list(blocks)  # (from, to, note) - work away from the Mac
-        self.kind = kind  # rule violation or kind of work away from the Mac
+        self.blocks = list(blocks)
+        self.kind = kind
+        self.start, self.end = start, end
+        self.breaks = list(breaks)
+        self.counting = counting
+        # Fixed cases name the expected blocks, so the rules for corrections in
+        # TTDay.unframedSpans need not be rebuilt here.
+        self.expected = expected
+        self.min_pause = MIN_PAUSE
 
     def shift(self, by):
         self.periods = [(f + by, t + by) for f, t in self.periods]
@@ -356,32 +367,48 @@ class Day:
         return max([t for _, t in self.periods] + [t for _, t, _ in self.blocks])
 
     def unframed(self):
-        """Blocks of work without the frame: short gaps filled, work away from the Mac added."""
-        return fill_gaps(self.periods + [(f, t) for f, t, _ in self.blocks])
+        if self.expected is not None:
+            return self.expected
+        return fill_gaps(self.periods + [(f, t) for f, t, _ in self.blocks], self.min_pause)
 
     def spans(self):
         return clip(self.unframed(), *FRAME)
 
     def work(self):
-        return sum(t - f for f, t in self.spans())
+        return shown(self.spans())
+
+    def pause(self):
+        spans = self.spans()
+        return shown([(a[1], b[0]) for a, b in zip(spans, spans[1:])])
 
     def outside(self):
         all_ = self.unframed()
         out = clip(all_, 0, FRAME[0]) + clip(all_, FRAME[1], DAY)
-        return [s for s in out if s[1] - s[0] >= 60]
+        return [s for s in out if s[1] - s[0] >= M]
+
+    def actual(self):
+        return union(self.spans() + self.outside())
 
 
 def warnings(days):
-    """Warnings per day like rules::day_warnings."""
+    """Warnings per day like TTWarning.dayWarnings, to check the planning."""
     out, prev = {}, None
-    for d in sorted(days):
-        day, found = days[d], set()
-        spans, work = day.spans(), day.work()
-        pause = sum(b[0] - a[1] for a, b in zip(spans, spans[1:]) if b[0] - a[1] >= 15 * M)
+    for d, day in sorted(days.items()):
+        spans, found = day.actual(), set()
+        work = sum(t - f for f, t in spans)
+        pause = stretch = longest = 0
+        for i, (f, t) in enumerate(spans):
+            if i and f - spans[i - 1][1] >= 15 * M:
+                pause += f - spans[i - 1][1]
+                stretch = 0
+            stretch += t - f
+            longest = max(longest, stretch)
         if work > 9 * H and pause < 45 * M:
             found.add(BREAK_45)
         elif work > 6 * H and pause < 30 * M:
             found.add(BREAK_30)
+        if longest > 6 * H and pause > 0:
+            found.add(LONG_STRETCH)
         if work > MAX_WORK:
             found.add(OVER_10)
         if spans and prev is not None:
@@ -390,11 +417,11 @@ def warnings(days):
                 found.add(REST)
         if day.outside():
             found.add(OUTSIDE)
-        if work > 0 and d.weekday() >= 5:
+        if day.spans() and d.weekday() >= 5:
             found.add(WEEKEND)
         if found:
             out[d] = found
-        if work > 0:
+        if spans:
             prev = (d, spans[-1][1])
     return out
 
@@ -402,13 +429,13 @@ def warnings(days):
 # ---------- Building days -------------------------------------------------------
 
 
-def counts(lock):
+def counts(lock, min_pause):
     """Does a lock count as working time? (short, or entered as work away from the Mac)"""
     _, dur, note = lock
-    return note is not None or dur < MIN_PAUSE
+    return note is not None or dur < min_pause
 
 
-def build_day(start, work, locks):
+def build_day(start, work, locks, min_pause=MIN_PAUSE):
     """Periods (unlocked) and work away from the Mac for one day.
 
     `work` is the counted working time of the periods including the locks that count.
@@ -423,43 +450,43 @@ def build_day(start, work, locks):
         if note is not None:
             blocks.append((t + run, t + run + dur, note))
         t += run + dur
-        elapsed = pos + (dur if counts(lock) else 0)
+        elapsed = pos + (dur if counts(lock, min_pause) else 0)
     assert work > elapsed, (start, work, locks)
     periods.append((t, t + (work - elapsed)))
     return periods, blocks
 
 
-def free_pos(rng, lo, hi, dur, note, taken, gap=30 * M):
+def free_pos(rng, lo, hi, dur, note, taken, min_pause, gap=30 * M):
     """Position for a lock at a distance from the others (or None)."""
     if hi < lo:
         return None
-    own = dur if counts((0, dur, note)) else 0
+    own = dur if counts((0, dur, note), min_pause) else 0
     for _ in range(50):
         pos = rng.randint(lo, hi)
         if all(
-            pos > p + (d if counts((p, d, n)) else 0) + gap or pos + own + gap < p
+            pos > p + (d if counts((p, d, n), min_pause) else 0) + gap or pos + own + gap < p
             for p, d, n in taken
         ):
             return pos
     return None
 
 
-def short_locks(rng, work, taken):
+def short_locks(rng, work, taken, min_pause):
     """0-3 short locks (3-12 min) spread over the day, not close to other locks."""
     out = []
     for _ in range(rng.randint(0, 3)):
         dur = rng.randint(3 * M, 12 * M) + rng.randint(0, 59)
-        pos = free_pos(rng, 45 * M, work - 45 * M, dur, None, taken + out)
+        pos = free_pos(rng, 45 * M, work - 45 * M, dur, None, taken + out, min_pause)
         if pos is not None:
             out.append((pos, dur, None))
     return out
 
 
-def normal_day(rng, work, variant, min_start):
+def normal_day(rng, work, variant, min_start, min_pause):
     """A day with `work` counted working time; `variant` is the kind of work away from the
     Mac, NO_BREAK (worked through: no lock of 15 min or more - the day's only rule
     violation) or None. Returns None when the kind does not fit into the day."""
-    call = rng.randint(15, 40) * M + rng.randint(0, 59) if variant in ("call_morning", "call_evening") else 0
+    call = rng.randint(15, 40) * M if variant in ("call_morning", "call_evening") else 0
     pwork = work - call  # working time of the periods
     start = int(min(max(rng.gauss(8 * H, 35 * M), EARLIEST), 9 * H + 30 * M)) + rng.randint(0, 59)
     locks = []
@@ -469,27 +496,24 @@ def normal_day(rng, work, variant, min_start):
         # Lunch break around 12-13 h; from 9 h of work at least 45 min
         lunch = rng.randint(45, 60) if work > 9 * H else rng.randint(30, 55)
         pos = min(max(12 * H + rng.randint(0, 50) * M - start, 3 * H), pwork - 2 * H)
-        locks.append((pos, lunch * M + rng.randint(0, 59), None))
+        # At most six hours after the lunch break as well.
+        pos = max(pos, pwork - 6 * H)
+        locks.append((pos, lunch * M, None))
     if variant != NO_BREAK and work > 6 * H and rng.random() < 0.3:
         # Coffee break in the afternoon (counts as a break)
-        locks.append((int(pwork * 0.8), rng.randint(15, 22) * M + rng.randint(0, 59), None))
+        locks.append((int(pwork * 0.8), rng.randint(min_pause // M, 22) * M, None))
     if variant == "call_pause" or variant in LOCKED:
         if variant == "call_pause":
             dur, note = rng.randint(20, 35) * M + rng.randint(0, 59), "Telefonat"
         else:
             (lo, hi), note = LOCKED[variant]
             dur = rng.randint(lo, hi) * M
-        pos = free_pos(rng, 75 * M, pwork - dur - 60 * M, dur, note, locks)
+        pos = free_pos(rng, 75 * M, pwork - dur - 60 * M, dur, note, locks, min_pause)
         if pos is None:
             return None
         locks.append((pos, dur, note))
-    locks += short_locks(rng, pwork, locks)
-    day = Day(*build_day(start, pwork, locks), kind=variant)
-    if variant == "back_to_back":
-        # A meeting and right after it a call (at least 15 and 20 min)
-        (f, t, _), = day.blocks
-        cut = f + rng.randint(30 * M, t - f - 20 * M)
-        day.blocks = [(f, cut, "Meeting"), (cut, t, "Telefonat")]
+    locks += short_locks(rng, pwork, locks, min_pause)
+    day = Day(*build_day(start, pwork, locks, min_pause), kind=variant)
     if variant == "call_morning":
         gap = rng.randint(20, 45) * M + rng.randint(0, 59)
         first = day.first()
@@ -507,20 +531,24 @@ def normal_day(rng, work, variant, min_start):
         day.shift(-min(day.last() - LATEST_END, day.first() - lower))
     if day.last() > LATEST_END:
         return None
-    if variant != "call_pause":
-        # Entered afterwards: the time fields take only full minutes. The gap under a
-        # minute to the recorded period counts as working time, like a short lock.
+    # Whole locks keep the bounds of the Mac to the second. Only calls entered
+    # freely outside a lock start on full minutes.
+    if variant == "back_to_back":
+        # Only the cut within the lock is set to a full minute.
+        (f, t, _), = day.blocks
+        cut = rng.randint((f + M - 1) // M + 30, t // M - 20) * M
+        day.blocks = [(f, cut, "Meeting"), (cut, t, "Telefonat")]
+    elif variant in ("call_morning", "call_evening"):
         day.blocks = [(f // M * M, t // M * M, n) for f, t, n in day.blocks]
     return day
 
 
-def saturday_day(rng, min_start):
+def saturday_day(rng, min_start, min_pause, work):
     """Work on the Saturday before the special leave: 4 to 6 h in one go from 9-10:30 h
     (after the rest period), interrupted at most by short locks under 15 min."""
-    work = rng.randint(*SATURDAY_WORK) // M * M + rng.randint(0, 59)
     start = max(rng.randint(9 * H, 10 * H + 30 * M), min_start) + rng.randint(0, 59)
-    locks = short_locks(rng, work, [])
-    return Day(*build_day(start, work, locks), kind=SATURDAY)
+    locks = short_locks(rng, work, [], min_pause)
+    return Day(*build_day(start, work, locks, min_pause), kind=SATURDAY, counting=COUNTED_FREE_DAY)
 
 
 def special_day(rng, kind):
@@ -569,8 +597,113 @@ def place_specials(mondays, workdays, current):
     return out
 
 
+def scenarios():
+    """Times fixed independently, for sequences of actions that are easy to get wrong."""
+    def t(h, m=0):
+        return h * H + m * M
+
+    return {
+        # The same lunch lock edited in three ways. The expected times do not
+        # depend on what the generator computes, on purpose.
+        "automatic_pause": Day([(t(8), t(12) + 37), (t(13) + 12, t(17))],
+                               expected=[(t(8), t(12) + 37), (t(13) + 12, t(17))]),
+        "mixed_pause": Day([(t(8), t(10)), (t(13), t(17))], [(t(10), t(12), "Meeting")],
+                           breaks=[(t(11, 45), t(12))],
+                           expected=[(t(8), t(11, 45)), (t(13), t(17))]),
+        "shortened_pause": Day([(t(8), t(12)), (t(13), t(17))],
+                               [(t(12), t(12, 15), "Telefonat"), (t(12, 45), t(13), "Telefonat")],
+                               expected=[(t(8), t(12, 15)), (t(12, 45), t(17))]),
+        "manual": Day([], start=t(8), end=t(16, 30), breaks=[(t(12), t(12, 30))],
+                      expected=[(t(8), t(12)), (t(12, 30), t(16, 30))]),
+        "early_meeting": Day([], [(t(6), t(9), "Meeting")], start=t(6), end=t(14, 45),
+                             breaks=[(t(6, 15), t(6, 35)), (t(12), t(12, 30))],
+                             expected=[(t(6), t(6, 15)), (t(6, 35), t(12)), (t(12, 30), t(14, 45))]),
+        "meeting_pause": Day([], [(t(8), t(16, 30), "Meeting")], breaks=[(t(12), t(12, 30))],
+                             expected=[(t(8), t(12)), (t(12, 30), t(16, 30))]),
+        "both_sides": Day([(t(8), t(18))], [(t(7, 30), t(8), "Telefonat"), (t(18), t(18, 30), "Meeting")],
+                          start=t(9), end=t(17), breaks=[(t(12), t(12, 30))],
+                          expected=[(t(7, 30), t(8)), (t(9), t(12)), (t(12, 30), t(17)), (t(18), t(18, 30))]),
+        "start_only": Day([], [(t(7), t(7, 30), "Telefonat"), (t(14), t(15, 30), "Meeting")],
+                          start=t(8), breaks=[(t(12), t(12, 30))],
+                          expected=[(t(7), t(7, 30)), (t(8), t(12)), (t(12, 30), t(15, 30))]),
+        "end_only": Day([], [(t(8, 30), t(10), "Meeting"), (t(17), t(17, 30), "Telefonat")],
+                        end=t(16), breaks=[(t(12), t(12, 30))],
+                        expected=[(t(8, 30), t(12)), (t(12, 30), t(16)), (t(17), t(17, 30))]),
+        "midnight": Day([], start=t(13, 45), end=DAY, breaks=[(t(18), t(18, 45))],
+                        expected=[(t(13, 45), t(18)), (t(18, 45), DAY)]),
+        "actual_threshold": Day([(t(6), t(15, 45))], breaks=[(t(11, 30), t(12))],
+                                expected=[(t(6), t(11, 30)), (t(12), t(15, 45))]),
+        "long_stretch": Day([(t(8), t(14, 15)), (t(15), t(16, 45))]),
+        "max_work": Day([(t(8), t(13)), (t(13, 45), t(19))]),
+        "short_call": Day([(t(8), t(12)), (t(12, 45), t(16, 30))],
+                          [(t(12), t(12, 10), "Telefonat")]),
+        # The first lock is too short with a minimum break of 20 minutes.
+        "part_time": Day([(t(8), t(10)), (t(10, 15), t(12)), (t(12, 30), t(15, 30))],
+                         expected=[(t(8), t(12)), (t(12, 30), t(15, 30))]),
+        "uncounted": Day([(t(10), t(12))], counting=UNCOUNTED_FREE_DAY, expected=[]),
+        "seconds": Day([(t(11) + 10, t(11) + 50)], counting=COUNTED_FREE_DAY),
+    }
+
+
+def place_scenarios(weeks, history, specials, saturdays, hol, last):
+    """At most one fixed case per week. Absences come first."""
+    fixed = {}
+    reserved = set()
+    for kind, day in scenarios().items():
+        day.kind = kind
+        for monday, week in reversed(list(weeks.items())):
+            if monday in reserved or monday + dt.timedelta(days=6) > last:
+                continue
+            if (rules_on(history, monday).min_pause > MIN_PAUSE) != (kind == "part_time"):
+                continue
+            if kind in ("seconds", "uncounted"):
+                date = monday + dt.timedelta(days=5 if kind == "seconds" else 6)
+                if date in saturdays or date in hol:
+                    continue
+            else:
+                if kind == "part_time":
+                    candidates = [d for d in week if d not in specials
+                                  and specials.get(d - dt.timedelta(days=1)) != "after_22"]
+                    if not candidates:
+                        continue
+                    date = candidates[0]
+                elif len(week) < 4 or any(d in specials for d in week):
+                    continue
+                else:
+                    wd = 4 if kind == "midnight" else 0 if kind in ("early_meeting", "actual_threshold") else 2
+                    date = monday + dt.timedelta(days=wd)
+                if date not in week or (kind == "midnight" and date + dt.timedelta(days=1) in saturdays):
+                    continue
+            fixed[date] = day
+            reserved.add(monday)
+            break
+        else:
+            raise NoFit(f"No free day for {kind}")
+    return fixed
+
+
+def week_limits(target):
+    """Allowed full minutes, rounded inwards."""
+    return ((target * (100 - WEEK_TOLERANCE) + 100 * M - 1) // (100 * M) * M,
+            target * (100 + WEEK_TOLERANCE) // (100 * M) * M)
+
+
+def distribute(rng, total, bounds):
+    """Spreads the rest of the budget so that it always lasts for the days left."""
+    remaining = total
+    for i, (lo, hi) in enumerate(bounds):
+        rest = bounds[i + 1:]
+        low = max(lo, remaining - sum(b for _, b in rest))
+        high = min(hi, remaining - sum(a for a, _ in rest))
+        wish = round(rng.gauss(remaining / (len(rest) + 1), H) / M) * M
+        value = max(low, min(high, wish))
+        yield value
+        remaining -= value
+
+
 def generate(first, last, seed):
     rng = random.Random(seed)
+    history = rule_history(first)
     hol = set().union(*(holidays(y) for y in range(first.year, last.year + 1)))
     absences = plan_absences(first, last, hol, rng)
     special_leave = special_leave_plan(first, last, hol, absences, rng)
@@ -579,91 +712,107 @@ def generate(first, last, seed):
     saturdays = set(special_leave.values())
     half_days = {d for d, (_, half) in absences.items() if half}
     all_days = [first + dt.timedelta(days=i) for i in range((last - first).days + 1)]
-    # Workdays with full work (without holidays and absences)
     workdays = [d for d in all_days if d.weekday() < 5 and d not in absences]
-    mondays = sorted({d - dt.timedelta(days=d.weekday()) for d in all_days})
-    # Overtime for the time off in lieu: its target, spread over the full workdays
-    time_off = sum(1 for kind, _ in absences.values() if kind == TIME_OFF)
-    extra = time_off * DAY_TARGET / max(len(workdays), 1)
+    # Sick on two workdays in a row.
+    sick = next(d for d in workdays if d.weekday() == 1 and d + dt.timedelta(days=1) in workdays)
+    for d in (sick, sick + dt.timedelta(days=1)):
+        absences[d] = (SICK, False)
+        workdays.remove(d)
+
+    weeks = {}
+    for d in all_days:
+        monday = d - dt.timedelta(days=d.weekday())
+        week = weeks.setdefault(monday, [])
+        if d in workdays:
+            week.append(d)
     today = last + dt.timedelta(days=1)
-    # without the partial first week: a single day with a fixed working time could
-    # push the week total out of range there
-    specials = place_specials(
-        [m for m in mondays if m >= first], set(workdays), today - dt.timedelta(days=today.weekday())
-    )
-
-    # Work away from the Mac: about 25 % of the workdays, each kind about equally often
-    free = [d for d in workdays if d not in specials]
-    count = min(len(free), round(len(workdays) * WORK_SHARE))
-    variants = VARIANTS[:]
-    rng.shuffle(variants)
-    # spread evenly over the period: one day from each section
-    picks = [rng.choice(free[i * len(free) // count:(i + 1) * len(free) // count]) for i in range(count)]
-    away = dict(zip(picks, (variants * count)[:count]))
-
-    # More than 6 h without a break: about 10 % of the workdays, also spread evenly
-    free = [d for d in free if d not in away]
-    count = min(len(free), round(len(workdays) * NO_BREAK_SHARE))
-    no_break = {rng.choice(free[i * len(free) // count:(i + 1) * len(free) // count]) for i in range(count)}
-
-    # Working time per day: the week target pro rata (less with absences) plus overtime
-    # for the time off in lieu, +/- 8 % at random; about 4 h on half vacation days
-    plan, fixed = {}, {}
+    specials = place_specials([m for m in weeks if m >= first], set(workdays),
+                              today - dt.timedelta(days=today.weekday()))
+    fixed = place_scenarios(weeks, history, specials, saturdays, hol, last)
     for d, kind in specials.items():
         fixed[d] = special_day(rng, kind)
-    for d in sorted(half_days):  # fixed order: the same data on every run
-        plan[d] = rng.randint(*HALF_DAY_WORK)
-    # State of the time account while planning: whoever is in the minus works a little
-    # more in the next weeks (and the other way round) - so it swings around zero
-    # instead of running away.
-    account = 0
-    for monday in mondays:
-        in_week = lambda d: 0 <= (d - monday).days < 7
-        account -= DAY_TARGET * sum(1 for d, (k, _) in absences.items() if k == TIME_OFF and in_week(d))
-        account += sum(plan[d] - DAY_TARGET // 2 for d in half_days if in_week(d))
-        week = [d for d in workdays if in_week(d)]
-        open_days = [d for d in week if d not in fixed]
-        if not open_days:
-            account += sum(fixed[d].work() - DAY_TARGET for d in week)
-            continue
-        target = (DAY_TARGET + extra) * len(week) * rng.uniform(0.92, 1.08) - 0.3 * account
-        rest = target - sum(fixed[d].work() for d in week if d in fixed)
-        bounds = [NO_BREAK_RANGE if d in no_break else WORK_RANGE for d in open_days]
-        work = [min(max(rest / len(open_days) + rng.uniform(-1.9, 1.9) * H, lo), hi) for lo, hi in bounds]
-        # match the sum without leaving the bounds
-        for _ in range(50):
-            diff = rest - sum(work)
-            if abs(diff) < M:
-                break
-            work = [min(max(w + diff / len(work), lo), hi) for w, (lo, hi) in zip(work, bounds)]
-        for d, w in zip(open_days, work):
-            plan[d] = int(w) // 60 * 60 + rng.randint(0, 59)
-        account += sum(plan[d] for d in open_days) + sum(fixed[d].work() for d in week if d in fixed)
-        account -= DAY_TARGET * len(week)
 
-    # Build the days in order - so each day knows the end of the day before (rest period)
+    # The fixed cases count towards the share; the rest is spread evenly.
+    free = [d for d in workdays if d not in fixed]
+    count = round(len(workdays) * WORK_SHARE) - sum(bool(day.blocks) for day in fixed.values())
+    variants = VARIANTS[:]
+    rng.shuffle(variants)
+    picks = [rng.choice(free[i * len(free) // count:(i + 1) * len(free) // count]) for i in range(count)]
+    away = dict(zip(picks, (variants * count)[:count]))
+    free = [d for d in free if d not in away]
+    count = round(len(workdays) * NO_BREAK_SHARE)
+    no_break = {rng.choice(free[i * len(free) // count:(i + 1) * len(free) // count]) for i in range(count)}
+
+    # Time off in lieu goes to the balance, not to the budget for presence.
+    cost = sum(target_on(history, absences, d) for d, (kind, _) in absences.items() if kind == TIME_OFF)
+    extra = cost / len(workdays)
+    plan, saturday_work, account = {}, {}, 0
+    for monday, week in weeks.items():
+        in_week = lambda d: 0 <= (d - monday).days < 7
+        daily = rules_on(history, monday).daily
+        account -= daily * sum(1 for d, (k, _) in absences.items() if k == TIME_OFF and in_week(d))
+        half = sorted(d for d in half_days if in_week(d))
+        for d in half:
+            plan[d] = daily // 2 + rng.randint(-10, 10) * M
+        target = daily * len(week) + daily // 2 * len(half)
+        low, high = week_limits(target)
+        saturday = monday + dt.timedelta(days=5)
+        if saturday in saturdays:
+            # The hours of the week include the Saturday, the balance does not.
+            # Both are to keep the pro rata budget.
+            max_extra = min(SATURDAY_WORK[1], high - low)
+            if max_extra < SATURDAY_WORK[0]:
+                raise NoFit(f"{saturday}: week before too short for Saturday work")
+            saturday_work[saturday] = rng.randint(SATURDAY_WORK[0] // M, max_extra // M) * M
+            high -= saturday_work[saturday]
+        # In very short weeks a fixed violation alone can break the weekly
+        # budget. Then the budget comes first.
+        while True:
+            opened = [d for d in week if d not in fixed]
+            bounds = []
+            for d in opened:
+                lo, hi = NO_BREAK_RANGE if d in no_break else WORK_RANGE
+                if specials.get(d - dt.timedelta(days=1)) == "after_22":
+                    hi = min(hi, 8 * H)
+                bounds.append((lo, hi))
+            used = sum(plan[d] for d in half) + sum(fixed[d].work() for d in week if d in fixed)
+            lo = max(low - used, sum(a for a, _ in bounds))
+            hi = min(high - used, sum(b for _, b in bounds))
+            if lo <= hi:
+                break
+            removable = [d for d in week if d in specials and d in fixed]
+            if not removable:
+                raise NoFit(f"{monday}: weekly budget out of reach")
+            for d in removable:
+                del fixed[d]
+        wish = rng.uniform(low, high) + extra * len(week) - .3 * account
+        rest = min(hi, max(lo, round((wish - used) / M) * M))
+        plan.update(zip(opened, distribute(rng, rest, bounds)))
+        account += used + rest - target
+
     days, prev = {}, None
-    for d in sorted(set(workdays) | half_days | saturdays):
+    for d in sorted(set(plan) | set(fixed) | saturdays):
+        rules = rules_on(history, d)
         min_start = 0
         if prev is not None:
             min_start = prev[1] + MIN_REST - (d - prev[0]).days * DAY + rng.randint(5, 25) * M
         if d in fixed:
             day = fixed[d]
         elif d in saturdays:
-            day = saturday_day(rng, min_start)
+            day = saturday_day(rng, min_start, rules.min_pause, saturday_work[d])
         else:
             variant = NO_BREAK if d in no_break else away.get(d)
-            day = normal_day(rng, plan[d], variant, min_start)
-            for fallback in () if variant == NO_BREAK else ("meeting", "call_pause", None):
+            for _ in range(20):
+                day = normal_day(rng, plan[d], variant, min_start, rules.min_pause)
                 if day is not None:
                     break
-                day = normal_day(rng, plan[d], fallback, min_start)
             if day is None:
-                raise NoFit(f"{d}: no fitting course of the day")
+                raise NoFit(f"{d}: no fitting course of the day for {variant}")
+        day.min_pause = rules.min_pause
         days[d] = day
-        prev = (d, min(day.last(), FRAME[1]))
-    # No workday without an entry: its target would count as minus otherwise.
-    assert all(d.weekday() >= 5 or d in days or d in absences for d in all_days)
+        actual = day.actual()
+        if actual:
+            prev = (d, actual[-1][1])
     return days, hol, absences, special_leave
 
 
@@ -680,8 +829,12 @@ def no_break_days(days):
 
 
 def no_break_ok(days):
-    """Days without a break: a single block of work of more than 6 h."""
-    return all(len(days[d].spans()) == 1 and days[d].work() > 6 * H for d in no_break_days(days))
+    """Days without a break are a single actual block of work."""
+    for d in no_break_days(days):
+        spans = days[d].actual()
+        if len(spans) != 1 or spans[0][1] - spans[0][0] <= 6 * H:
+            return False
+    return True
 
 
 # ---------- Output --------------------------------------------------------------
@@ -701,20 +854,158 @@ def write_markdown(out, days, absences, first, last, seed):
     out.write(f"# Tagwerk – Testdaten {first:%d.%m.%Y} bis {last:%d.%m.%Y}\n\n")
     out.write(f"Erzeugt mit testdata/generate_testdata.py (Startwert {seed}).\n\n")
     out.write("## Korrekturen\n\n")
-    out.write(f"Art: {KIND_WORK} (z. B. Telefonat oder Meeting), {KIND_ABSENCE} bzw. {KIND_COUNTING}.\n\n")
+
     out.write("| Datum | Art | Von | Bis | Notiz |\n|:------|:----|:---:|:---:|:------|\n")
     for d in sorted(set(days) | set(absences)):
         if d in absences:
             out.write(f"| {date_cell(d)} | {KIND_ABSENCE} | – | – | {absence_label(*absences[d])} |\n")
-        for f, t, note in days[d].blocks if d in days else ():
+        if d not in days:
+            continue
+        day = days[d]
+        for label, value in (("Arbeitsbeginn", day.start), ("Feierabend", day.end)):
+            if value is not None:
+                out.write(f"| {date_cell(d)} | {label} | {clock(value)} | – | |\n")
+        for f, t in day.breaks:
+            out.write(f"| {date_cell(d)} | Pause | {clock(f)} | {clock(t)} | |\n")
+        for f, t, note in day.blocks:
             out.write(f"| {date_cell(d)} | {KIND_WORK} | {clock(f)} | {clock(t)} | {note} |\n")
-        if d in days and d.weekday() >= 5:
-            # Free day: "record today" chosen, the recorded time counts.
-            out.write(f"| {date_cell(d)} | {KIND_COUNTING} | – | – | {COUNTED_FREE_DAY} |\n")
+        if day.counting is not None:
+            out.write(f"| {date_cell(d)} | {KIND_COUNTING} | – | – | {days[d].counting} |\n")
     out.write("\n## Erfasste Perioden\n\n| Datum | Von | Bis |\n|:------|:---:|:---:|\n")
     for d in sorted(days):
         for f, t in days[d].periods:
             out.write(f"| {date_cell(d)} | {clock(f)} | {clock(t)} |\n")
+
+
+REPORT_WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+REPORT_KINDS = {
+    HOLIDAY: "holiday", VACATION: "vacation", TIME_OFF: "time off in lieu", SPECIAL_LEAVE: "special leave",
+    SICK: "sick",
+}
+
+
+def report_date(d):
+    return f"{REPORT_WEEKDAYS[d.weekday()]} {d:%d.%m.%Y}"
+
+
+def report_absence(kind, half):
+    return f"{REPORT_KINDS[kind]} (half day)" if half else REPORT_KINDS[kind]
+
+
+def weeks(days, absences, history):
+    """Work on workdays and weekends and the pro rata budget per week."""
+    totals = {}
+    for d, day in sorted(days.items()):
+        week = d.isocalendar()[:2]
+        work, weekend, target = totals.get(week, (0, 0, 0))
+        if d.weekday() < 5:
+            work += day.work()
+            target += target_on(history, absences, d)
+        else:
+            weekend += day.work()
+        totals[week] = work, weekend, target
+    return totals
+
+
+@dataclass
+class Dataset:
+    first: dt.date
+    last: dt.date
+    seed: int
+    days: dict
+    absences: dict
+    special_leave: dict
+    history: dict
+
+    @property
+    def dates(self):
+        return sorted(set(self.days) | set(self.absences))
+
+    def balance(self):
+        # Time off in lieu goes off the account. Work on the weekend does not count.
+        return sum((self.days[d].work() if d in self.days else 0)
+                   - target_on(self.history, self.absences, d)
+                   for d in self.dates if d.weekday() < 5)
+
+    def write(self, out):
+        write_markdown(out, self.days, self.absences, self.first, self.last, self.seed)
+
+    def check(self):
+        cases = {day.kind for day in self.days.values()}
+        missing = (set(scenarios()) | set(VARIANTS)) - cases
+        if missing:
+            raise NoFit(f"Missing cases: {sorted(missing)}")
+        for i in range((self.last - self.first).days + 1):
+            d = self.first + dt.timedelta(days=i)
+            if d.weekday() < 5 and d not in self.days and d not in self.absences:
+                raise NoFit(f"{d}: workday without an entry")
+        for d, day in self.days.items():
+            if day.kind == "back_to_back" and day.blocks[0][1] % M:
+                raise NoFit(f"{d}: cut between two activities not on a full minute")
+            if day.kind in LOCKED or day.kind == "call_pause":
+                gap = (day.blocks[0][0], day.blocks[-1][1])
+                if gap not in [(a[1], b[0]) for a, b in zip(day.periods, day.periods[1:])]:
+                    raise NoFit(f"{d}: work away from the Mac differs from the lock")
+            for f, t, _ in day.blocks:
+                if t - f < MIN_WORK or any(f < b and a < t for a, b in day.periods):
+                    raise NoFit(f"{d}: wrong bounds of work away from the Mac")
+        for week, (work, weekend, target) in weeks(self.days, self.absences, self.history).items():
+            lo, hi = week_limits(target)
+            if not lo <= work <= work + weekend <= hi:
+                raise NoFit(f"{week}: weekly budget not kept")
+        found = warnings(self.days)
+        expected = expected_warnings(self.days)
+        if found != expected:
+            d = next(d for d in sorted(found.keys() | expected.keys()) if found.get(d) != expected.get(d))
+            raise NoFit(f"{d}: {found.get(d)} instead of {expected.get(d)}")
+        if not no_break_ok(self.days):
+            raise NoFit("wrong day without a break")
+
+    def report(self):
+        """Overview on stderr: rules, week totals, absences, cases and warnings."""
+        def log(text):
+            print(text, file=sys.stderr)
+
+        log(f"Period {self.first:%d.%m.%Y} to {self.last:%d.%m.%Y}, seed {self.seed}")
+        for d, rules in self.history.items():
+            label = f"from {d:%d.%m.%Y}" if d != dt.date.min else "at first"
+            log(f"Rules {label}: {rules.weekly // H} h a week, minimum break {rules.min_pause // M} min")
+        for (year, week), (work, weekend, target) in sorted(weeks(self.days, self.absences, self.history).items()):
+            if target:
+                total = work + weekend
+                log(f"  W{week:02d}/{year}: {clock(total)[:5]} h of {clock(target)[:5]} h ({(total / target - 1) * 100:+.1f} %)")
+        log(f"Time account at the end: {signed_time(self.balance())} h")
+        log(f"{len(self.absences)} absences:")
+        for d, absence in sorted(self.absences.items()):
+            log(f"  {report_date(d)}  {report_absence(*absence)}")
+        for d, sat in sorted(self.special_leave.items()):
+            log(f"Special leave {report_date(d)}, Saturday work {report_date(sat)}: {clock(self.days[sat].work())[:5]} h")
+        weekdays = [day for d, day in self.days.items() if d.weekday() < 5]
+        away = sum(bool(day.blocks) for day in weekdays)
+        log(f"Work away from the Mac on {away} of {len(weekdays)} workdays.")
+        log(f"More than 6 h without a break on {len(no_break_days(self.days))} workdays.")
+        log("Fixed cases:")
+        cases = scenarios()
+        for d, day in sorted(self.days.items()):
+            if day.kind in cases:
+                log(f"  {report_date(d)}  {day.kind}")
+        log("Expected warnings:")
+        for d, found in sorted(expected_warnings(self.days).items()):
+            log(f"  {report_date(d)}  {', '.join(sorted(found))}")
+
+
+def dataset(today, seed=SEED):
+    first, last = period_for(today)
+    reason = None
+    for attempt in range(seed, seed + 100):
+        try:
+            days, _, absences, special_leave = generate(first, last, attempt)
+            result = Dataset(first, last, attempt, days, absences, special_leave, rule_history(first))
+            result.check()
+            return result
+        except NoFit as error:
+            reason = error
+    raise NoFit(f"No fitting test data after 100 tries. Last problem: {reason}")
 
 
 # ---------- Database (Barforge's TimeTrackingDatabase) ----------------------------
@@ -724,8 +1015,9 @@ APPLICATION_ID = 0x42465454  # "BFTT", TimeTrackingDatabase.applicationID
 TESTDATA_KEY = "barforge_testdata"  # marker row in `settings`: the database holds test data
 DAY_END = 86_400  # TTLimits.dayEnd
 # TTAbsenceKind.id and TTFreeDay.id
-ABSENCE_IDS = {VACATION: 1, HOLIDAY: 3, TIME_OFF: 4, SPECIAL_LEAVE: 5}
-FREE_DAY_COUNTED = 1
+ABSENCE_IDS = {VACATION: 1, SICK: 2, HOLIDAY: 3, TIME_OFF: 4, SPECIAL_LEAVE: 5}
+FREE_DAY_IDS = {UNCOUNTED_FREE_DAY: 0, COUNTED_FREE_DAY: 1}
+WORKDAYS = 0b0011111  # Mon-Fri, TTLimits.allWorkdays
 
 # The statements of TimeTrackingDatabase.initSchema, in its order for a new file.
 SCHEMA_ABSENCES = """CREATE TABLE IF NOT EXISTS absences (
@@ -806,25 +1098,39 @@ def day_rows(days, absences):
     write_markdown (TTImport.parseFile, then TimeTrackingDatabase.writeDay)."""
     out = {}
     for d in sorted(set(days) | set(absences)):
-        periods, work = [], []
-        if d in days:
-            for f, t, note in days[d].blocks:
-                work = add_work(work, f, t, note)
-            for f, t in days[d].periods:
-                periods = add_period(periods, f, t)
-        absence = None
+        day = days.get(d)
+        rows = {"periods": [], "breaks": [], "work": [], "marks": None, "absence": None, "free_day": None}
+        if day is not None:
+            for f, t, note in day.blocks:
+                rows["work"] = add_work(rows["work"], f, t, note)
+            for f, t in day.periods:
+                rows["periods"] = add_period(rows["periods"], f, t)
+            rows["breaks"] = sorted(day.breaks)
+            if day.start is not None or day.end is not None:
+                rows["marks"] = (day.start, day.end)
+            if day.counting is not None:
+                rows["free_day"] = FREE_DAY_IDS[day.counting]
         if d in absences:
             kind, half = absences[d]
-            absence = (ABSENCE_IDS[kind], 1 if half else 0)
-        free_day = FREE_DAY_COUNTED if d in days and d.weekday() >= 5 else None
-        out[d] = (periods, work, absence, free_day)
+            rows["absence"] = (ABSENCE_IDS[kind], 1 if half else 0)
+        out[d] = rows
     return out
 
 
-def write_database(path, days, absences):
+def rule_rows(history):
+    """The rows of `work_rules` and of `settings` (the rules of today, the time account
+    over all recorded days), as TimeTrackingDatabase.saveSettings writes them."""
+    rules = [("" if d == dt.date.min else d.isoformat(), r.min_pause, r.weekly, *FRAME, WORKDAYS, 0)
+             for d, r in sorted(history.items())]
+    _, min_pause, weekly, frame_from, frame_to, workdays, _ = rules[-1]
+    return rules, [("min_pause_s", min_pause), ("weekly_target_s", weekly), ("frame_from_s", frame_from),
+                   ("frame_to_s", frame_to), ("workdays", workdays), ("account_from_day", 0), ("account_carry_s", 0)]
+
+
+def write_database(path, data):
     """Writes a fresh database in Barforge's schema to `path` (replacing a file there):
     the schema as TimeTrackingDatabase.initSchema creates it, the days as writeDay stores
-    them, and the marker row. Journal mode DELETE (Barforge switches to WAL itself),
+    them, the working-time rules, and the marker row. Journal mode DELETE (Barforge switches to WAL itself),
     owner-only."""
     path = os.path.abspath(path)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -844,17 +1150,24 @@ def write_database(path, days, absences):
             for statement in SCHEMA_BASE:
                 db.execute(statement)
             db.execute(f"PRAGMA application_id = {APPLICATION_ID}")
-            for d, (periods, work, absence, free_day) in day_rows(days, absences).items():
+            for d, rows in day_rows(data.days, data.absences).items():
                 key = d.isoformat()
-                for i, (f, t) in enumerate(periods):
-                    db.execute("INSERT INTO periods (date, idx, from_s, to_s) VALUES (?, ?, ?, ?)", (key, i, f, t))
-                for i, (f, t, note) in enumerate(work):
+                for table, name in (("periods", "periods"), ("breaks", "breaks")):
+                    for i, (f, t) in enumerate(rows[name]):
+                        db.execute(f"INSERT INTO {table} (date, idx, from_s, to_s) VALUES (?, ?, ?, ?)", (key, i, f, t))
+                for i, (f, t, note) in enumerate(rows["work"]):
                     db.execute("INSERT INTO work_blocks (date, idx, from_s, to_s, note) VALUES (?, ?, ?, ?, ?)",
                                (key, i, f, t, note))
-                if absence is not None:
-                    db.execute("INSERT INTO absences (date, kind, half) VALUES (?, ?, ?)", (key, *absence))
-                if free_day is not None:
-                    db.execute("INSERT INTO auto_counting (date, counts) VALUES (?, ?)", (key, free_day))
+                if rows["marks"] is not None:
+                    db.execute("INSERT INTO day_marks (date, start_s, end_s) VALUES (?, ?, ?)", (key, *rows["marks"]))
+                if rows["absence"] is not None:
+                    db.execute("INSERT INTO absences (date, kind, half) VALUES (?, ?, ?)", (key, *rows["absence"]))
+                if rows["free_day"] is not None:
+                    db.execute("INSERT INTO auto_counting (date, counts) VALUES (?, ?)", (key, rows["free_day"]))
+            rules, settings = rule_rows(data.history)
+            db.executemany("INSERT INTO work_rules (valid_from, min_pause_s, weekly_target_s, frame_from_s, "
+                           "frame_to_s, workdays, free_days_count) VALUES (?, ?, ?, ?, ?, ?, ?)", rules)
+            db.executemany("INSERT INTO settings (key, value) VALUES (?, ?)", settings)
             db.execute("INSERT INTO settings (key, value) VALUES (?, 1)", (TESTDATA_KEY,))
             db.execute("COMMIT")
             check = db.execute("PRAGMA integrity_check").fetchone()[0]
@@ -872,95 +1185,7 @@ def write_database(path, days, absences):
     os.replace(tmp, path)
 
 
-# ---------- Report --------------------------------------------------------------
-
-REPORT_WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-REPORT_KINDS = {
-    HOLIDAY: "holiday", VACATION: "vacation", TIME_OFF: "time off in lieu", SPECIAL_LEAVE: "special leave",
-}
-
-
-def report_date(d):
-    return f"{REPORT_WEEKDAYS[d.weekday()]} {d:%d.%m.%Y}"
-
-
-def report_absence(kind, half):
-    return f"{REPORT_KINDS[kind]} (half day)" if half else REPORT_KINDS[kind]
-
-
-def report(days, hol, absences, special_leave, first, last, seed, found):
-    """Check on stderr: week totals, absences, special leave with Saturday work, work
-    away from the Mac, rule violations."""
-    err = sys.stderr
-    print(f"Period {first:%d.%m.%Y} to {last:%d.%m.%Y}, seed {seed}", file=err)
-    weeks = {}
-    for d, day in days.items():
-        if d.weekday() >= 5:
-            continue  # Saturday work is listed below with the special leave
-        # Target of the day: half of it on a half vacation day
-        target = DAY_TARGET / 2 if absences.get(d, (None, False))[1] else DAY_TARGET
-        weeks.setdefault(d.isocalendar()[:2], []).append((day.work(), target))
-    for (year, kw), ws in sorted(weeks.items()):
-        total, target = sum(w for w, _ in ws), sum(t for _, t in ws)
-        print(
-            f"  W{kw:02d}/{year}: {len(ws)} days, {total / H:5.2f} h "
-            f"({(total / target - 1) * 100:+.1f} %), "
-            f"days {min(w for w, _ in ws) / H:.2f}-{max(w for w, _ in ws) / H:.2f} h",
-            file=err,
-        )
-    print("Absences:", file=err)
-    for year in range(first.year, last.year + 1):
-        of_year = [(d, a) for d, a in absences.items() if d.year == year]
-        vacation = sum(0.5 if half else 1 for _, (kind, half) in of_year if kind == VACATION)
-        print(
-            f"  {year}: vacation {vacation:g} days, time off in lieu "
-            f"{sum(1 for _, (k, _) in of_year if k == TIME_OFF)} days, special leave "
-            f"{sum(1 for _, (k, _) in of_year if k == SPECIAL_LEAVE)} days, holidays "
-            f"{sum(1 for _, (k, _) in of_year if k == HOLIDAY)} (workdays within the period)",
-            file=err,
-        )
-    for d in sorted(absences):
-        print(f"  {report_date(d)}  {report_absence(*absences[d])}", file=err)
-    print("Special leave with Saturday work in the week before:", file=err)
-    for d, sat in sorted(special_leave.items()):
-        (f, _), (_, t) = days[sat].spans()[0], days[sat].spans()[-1]
-        print(
-            f"  {report_date(d)}  special leave; {report_date(sat)} {clock(f)[:5]}-{clock(t)[:5]}, "
-            f"{days[sat].work() / H:.2f} h",
-            file=err,
-        )
-    # Balance as Time Tracking computes it with the default rules: the target of all
-    # workdays up to yesterday minus the absences; work on the weekend does not count.
-    work = sum(day.work() for d, day in days.items() if d.weekday() < 5)
-    target = sum(
-        0 if absences.get(d, (None, False))[0] in (VACATION, HOLIDAY, SPECIAL_LEAVE) and not absences[d][1]
-        else DAY_TARGET / 2 if absences.get(d, (None, False))[1]
-        else DAY_TARGET
-        for d in (first + dt.timedelta(days=i) for i in range((last - first).days + 1))
-        if d.weekday() < 5
-    )
-    print(f"Time account at the end (without rounding to minutes): {(work - target) / H:+.2f} h", file=err)
-    weekdays = [d for d in days if d.weekday() < 5]
-    away = [d for d in sorted(days) if days[d].blocks]
-    print(f"Work away from the Mac on {len(away)} of {len(weekdays)} workdays:", file=err)
-    for d in away:
-        blocks = ", ".join(f"{clock(f)[:5]}-{clock(t)[:5]} {n or 'other'}" for f, t, n in days[d].blocks)
-        print(f"  {report_date(d)}  {VARIANT_NAMES[days[d].kind]:22s} {blocks}", file=err)
-    through = no_break_days(days)
-    print(
-        f"More than 6 h without a break on {len(through)} of {len(weekdays)} workdays "
-        f"({len(through) / len(weekdays) * 100:.0f} %):",
-        file=err,
-    )
-    for d in through:
-        (f, t), = days[d].spans()
-        print(f"  {report_date(d)}  {clock(f)[:5]}-{clock(t)[:5]}  {(t - f) / H:.2f} h", file=err)
-    print("Rule violations:", file=err)
-    for d in sorted(found):
-        print(f"  {report_date(d)}  {', '.join(sorted(found[d]))}", file=err)
-    in_range = sorted(h for h in hol if first <= h <= last)
-    print(f"Holidays within the period (nationwide): {', '.join(f'{h:%d.%m.%Y}' for h in in_range) or 'none'}",
-          file=err)
+# ---------- Command line ----------------------------------------------------------
 
 
 def main():
@@ -973,25 +1198,15 @@ def main():
                     help="also write a fresh database in Barforge's schema to PATH (replaces a file there)")
     ap.add_argument("--no-markdown", action="store_true", help="do not write the Markdown to stdout")
     args = ap.parse_args()
-    first, last = period_for(args.today)
-
-    # Should a day break a rule unintentionally or not be buildable (say a long day
-    # after a late end the day before), roll again with the next seed.
-    for seed in range(args.seed, args.seed + 100):
-        try:
-            days, hol, absences, special_leave = generate(first, last, seed)
-        except NoFit:
-            continue
-        found = warnings(days)
-        if found == expected_warnings(days) and no_break_ok(days):
-            break
-    else:
-        sys.exit("No test data without unintended rule violations found.")
+    try:
+        data = dataset(args.today, args.seed)
+    except NoFit as error:
+        sys.exit(str(error))
     if not args.no_markdown:
-        write_markdown(sys.stdout, days, absences, first, last, seed)
+        data.write(sys.stdout)
     if args.db:
-        write_database(args.db, days, absences)
-    report(days, hol, absences, special_leave, first, last, seed, found)
+        write_database(args.db, data)
+    data.report()
 
 
 if __name__ == "__main__":

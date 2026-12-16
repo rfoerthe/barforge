@@ -80,8 +80,8 @@ private struct RecordsInfoButton: View {
 private struct RecordsDayInspector: View {
     @ObservedObject var model: RecordsModel
     let date: TTDate
-    @State private var breakFrom: Int
-    @State private var breakTo: Int
+    /// The break to add (`nil`: there is no room for one).
+    @State private var newBreak: TTSpan?
     @State private var workFrom: Int
     @State private var workTo: Int
     @State private var reason = TTActivity.meeting
@@ -90,13 +90,17 @@ private struct RecordsDayInspector: View {
         _model = ObservedObject(wrappedValue: model)
         self.date = date
         let settings = model.settings
-        let minPause = settings.rules(date).minPause
-        _breakFrom = State(initialValue: 12 * 3600)
-        _breakTo = State(initialValue: 12 * 3600 + Swift.max(minPause, 30 * 60))
+        _newBreak = State(initialValue: TTEdits.breakSuggestion(
+            Self.breakWindows(model, date), minPause: settings.rules(date).minPause, current: nil))
         // Suggested: the first break of the day, otherwise lunchtime.
         let pause = model.day(date)?.pauses(settings).first
         _workFrom = State(initialValue: (pause?.from ?? 12 * 3600) / 60 * 60)
         _workTo = State(initialValue: (pause?.to ?? 12 * 3600 + 30 * 60) / 60 * 60)
+    }
+
+    /// Room for another break as things stand.
+    private static func breakWindows(_ model: RecordsModel, _ date: TTDate) -> [TTSpan] {
+        model.day(date)?.breakWindows(model.settings, now: model.now, running: model.status?.running ?? false) ?? []
     }
 
     private var s: TimeTrackingRecordsStrings { model.strings }
@@ -150,6 +154,8 @@ private struct RecordsDayInspector: View {
         case let .note(note):
             RecordsCaption(note.text(s))
         }
+        let hint = day.map { TTRecords.activityHint($0, settings: settings, s) } ?? ""
+        if !hint.isEmpty { RecordsCaption(hint) }
         ForEach(Array(TTWarning.dayWarnings(model.days, date: date, settings: settings).enumerated()),
                 id: \.offset) { _, warning in
             HStack(alignment: .center, spacing: 6) {
@@ -193,13 +199,17 @@ private struct RecordsDayInspector: View {
         }
     }
 
-    /// Time of day (hour:minute with arrows) for this day; today not in the future.
-    private func timePicker(_ value: Int, _ set: @escaping (Int) -> Void) -> some View {
-        let latest = isToday ? model.now.secs : TTLimits.dayEnd
+    /// Time of day (hour:minute with arrows) for this day; today not in the
+    /// future. `end`: an end, which on past days can be the midnight at the end
+    /// of the day (shown as 00:00); `limit`: no later than this.
+    private func timePicker(_ value: Int, end: Bool = false, limit: Int = TTLimits.dayEnd,
+                            _ set: @escaping (Int) -> Void) -> some View {
+        let pastEnd = end && !isToday && !future
+        let latest = Swift.min(isToday ? model.now.secs : pastEnd ? TTLimits.dayEnd : TTLimits.dayEnd - 60, limit)
         let (lower, upper) = (RecordsTime.date(date, 0), RecordsTime.date(date, latest))
         let binding = Binding<Date>(
             get: { RecordsTime.date(date, Swift.min(value, latest)) },
-            set: { set(RecordsTime.secs($0)) })
+            set: { set(RecordsTime.endSecs($0, pastDay: pastEnd)) })
         return DatePicker("", selection: binding, in: lower...Swift.max(lower, upper), displayedComponents: .hourAndMinute)
             .labelsHidden()
             .datePickerStyle(.stepperField)
@@ -283,18 +293,11 @@ private struct RecordsDayInspector: View {
 
     // MARK: Start and end of work
 
-    /// First unlock and last lock within the frame, and whether the raw ones
-    /// lie outside it (then the note says "within working hours").
-    private var autoBounds: (bounds: (from: Int, to: Int)?, firstOutside: Bool, lastOutside: Bool) {
-        let auto = day?.autoBoundsInFrame(settings)
-        return (auto, day?.periods.first?.from != auto?.from, day?.periods.last?.to != auto?.to)
-    }
-
     @ViewBuilder private var startSection: some View {
-        let rec = day?.record(settings)
+        let bounds = day?.editBounds(settings)
         let manual = day?.start
-        let value = manual ?? rec?.firstStart ?? 8 * 3600
-        let auto = autoBounds
+        let latest = bounds?.end.map { Swift.max($0 - 1, 0) / 60 * 60 } ?? TTLimits.dayEnd - 60
+        let value = manual ?? bounds?.start ?? Swift.min(8 * 3600, latest)
         heading(s.sectionStart, help: s.helpStart)
         error(.start)
         HStack(spacing: 8) {
@@ -308,15 +311,16 @@ private struct RecordsDayInspector: View {
                 .disabled(!(manual != nil && settable))
         }
         cutNote(.start)
-        RecordsCaption(TTRecords.startNote(future: future, uncounted: uncounted, auto: auto.bounds,
-                                           inFrame: auto.firstOutside, s))
+        RecordsCaption(TTRecords.startNote(date, day: day, future: future, settings: settings, texts, s))
     }
 
     @ViewBuilder private var endSection: some View {
-        let rec = day?.record(settings)
+        let bounds = day?.editBounds(settings)
         let manual = day?.end
-        let value = manual ?? rec?.lastEnd ?? (isToday ? model.now.secs : 17 * 3600)
-        let auto = autoBounds
+        let earliest = bounds?.start.map { Swift.min($0 / 60 * 60 + 60, TTLimits.dayEnd) } ?? 0
+        let value = manual ?? bounds?.end ?? (isToday ? model.now.secs : Swift.max(17 * 3600, earliest))
+        // During "Pause work" the day ends where the break began at the latest.
+        let breakStart = isToday ? model.status?.breakStart(date) : nil
         heading(s.sectionEnd, help: s.helpEnd)
         error(.end)
         HStack(spacing: 8) {
@@ -325,51 +329,89 @@ private struct RecordsDayInspector: View {
                 .toggleStyle(.checkbox)
                 .disabled(!(settable || (!locked && manual != nil)))
                 .help(future ? s.futureText : "")
-            timePicker(value) { model.apply(.setEnd($0), rebuild: false) }
+            timePicker(value, end: true, limit: breakStart ?? TTLimits.dayEnd) {
+                model.apply(.setEnd($0), rebuild: false)
+            }
                 .disabled(!(manual != nil && settable))
         }
         cutNote(.end)
-        RecordsCaption(TTRecords.endNote(future: future, uncounted: uncounted, auto: auto.bounds,
-                                         inFrame: auto.lastOutside, openToday: isToday && manual == nil, s))
+        RecordsCaption(TTRecords.endNote(date, day: day, future: future, today: isToday, breakStart: breakStart,
+                                         settings: settings, texts, s))
     }
 
     // MARK: Breaks and work away from the Mac
 
+    /// Every break as it shows, automatic ones too, each with its actions;
+    /// below the fields for another one.
     @ViewBuilder private var breaksSection: some View {
-        let breaks = day?.breaks ?? []
+        let pauses = day?.pauseEntries(settings) ?? []
+        let windows = Self.breakWindows(model, date)
         heading(s.sectionBreaks, help: String(format: s.helpBreaksFormat, settings.rules(date).minPause / 60))
-        if breaks.isEmpty {
-            Text(s.noBreaks).foregroundStyle(.secondary)
-        }
-        ForEach(Array(breaks.enumerated()), id: \.offset) { i, b in
-            HStack(spacing: 8) {
-                Text(spanText(b.from, b.to)).monospacedDigit()
-                Text(TTRecords.shortDuration(TTSpan.shownLen(from: b.from, to: b.to), texts))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                removeButton(s.removeBreak) { model.apply(.removeBreak(i)) }
-            }
+        if pauses.isEmpty {
+            RecordsCaption(s.noBreaks)
+        } else {
+            ForEach(Array(pauses.enumerated()), id: \.offset) { _, pause in breakRow(pause) }
+            RecordsCaption(s.breaksHint)
         }
         error(.breaks)
+        // Why the fields are off when nothing else explains it.
+        if settable && newBreak == nil { RecordsCaption(s.breakNoRoom) }
         HStack(spacing: 6) {
-            timePicker(breakFrom) { breakFrom = $0 }
+            timePicker(newBreak?.from ?? 12 * 3600) { newBreak?.from = $0 }
             Text(s.to)
-            timePicker(breakTo) { breakTo = $0 }
-            Button(s.add) { model.addBreak(from: breakFrom, to: breakTo) }
-                .help(future ? s.futureText : uncounted ? s.uncountedNote : "")
+            timePicker(newBreak?.to ?? 12 * 3600) { newBreak?.to = $0 }
+            Button(s.add) {
+                if let new = newBreak { model.addBreak(from: new.from, to: new.to) }
+            }
+            .help(future ? s.futureText : uncounted ? s.uncountedNote : "")
         }
-        .disabled(!settable)
+        .disabled(!settable || newBreak == nil)
         .padding(.top, 6)
+        // The suggestion follows a changed start or end of work; an input that
+        // still fits stays.
+        .onChange(of: windows) { _, windows in
+            newBreak = TTEdits.breakSuggestion(windows, minPause: settings.rules(date).minPause, current: newBreak)
+        }
+    }
+
+    /// A break: its time, length and where it comes from, and what can be done.
+    private func breakRow(_ pause: TTPause) -> some View {
+        let time = spanText(pause.span.from, pause.span.to)
+        let length = TTRecords.shortDuration(TTSpan.shownLen(from: pause.span.from, to: pause.span.to), texts)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text(time).monospacedDigit()
+                RecordsCaption("\(length) · \(pause.origin.label(s))")
+            }
+            HStack(spacing: 6) {
+                Button(s.changeBreakButton) { model.breakAction(date, .edit(pause)) }
+                    .help(String(format: s.changeBreakTipFormat, time))
+                    .accessibilityLabel(String(format: s.changeBreakTipFormat, time))
+                    .disabled(!settable)
+                Button(s.bookBreakButton) { model.breakAction(date, .book(pause)) }
+                    .help(String(format: s.bookBreakTipFormat, time))
+                    .accessibilityLabel(String(format: s.bookBreakTipFormat, time))
+                    .disabled(!settable)
+                Spacer(minLength: 0)
+                // A manual break without effect any more can still be removed.
+                removeButton(String(format: s.removeBreakTipFormat, time),
+                             enabled: settable || (!locked && pause.automatic.isEmpty)) {
+                    model.breakAction(date, .remove(pause))
+                }
+            }
+            .controlSize(.small)
+        }
+        .padding(.bottom, 5)
     }
 
     @ViewBuilder private var workSection: some View {
-        let work = day?.work ?? []
+        // Without the breaks over it, piece by piece.
+        let work = day?.visibleWork ?? []
         heading(s.sectionWork, help: s.helpWork)
         if work.isEmpty {
             Text(s.nothingEntered).foregroundStyle(.secondary)
         }
-        ForEach(Array(work.enumerated()), id: \.offset) { i, w in
+        ForEach(Array(work.enumerated()), id: \.offset) { _, w in
             HStack(spacing: 8) {
                 Text(spanText(w.from, w.to)).monospacedDigit()
                 Text(TTRecords.shortDuration(TTSpan.shownLen(from: w.from, to: w.to), texts))
@@ -381,7 +423,7 @@ private struct RecordsDayInspector: View {
                     .truncationMode(.tail)
                     .help(w.note)
                 Spacer(minLength: 0)
-                removeButton(s.removeWork) { model.apply(.removeWork(i)) }
+                removeButton(s.removeWork, enabled: !locked) { model.removeWork(date, w.span) }
             }
         }
         error(.work)
@@ -389,7 +431,7 @@ private struct RecordsDayInspector: View {
             HStack(spacing: 6) {
                 timePicker(workFrom) { workFrom = $0 }
                 Text(s.to)
-                timePicker(workTo) { workTo = $0 }
+                timePicker(workTo, end: true) { workTo = $0 }
             }
             HStack(spacing: 6) {
                 Picker("", selection: $reason) {
@@ -408,7 +450,7 @@ private struct RecordsDayInspector: View {
         .padding(.top, 6)
     }
 
-    private func removeButton(_ label: String, _ action: @escaping () -> Void) -> some View {
+    private func removeButton(_ label: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: "minus.circle.fill")
         }
@@ -416,7 +458,7 @@ private struct RecordsDayInspector: View {
         .foregroundStyle(.secondary)
         .help(label)
         .accessibilityLabel(label)
-        .disabled(locked)
+        .disabled(!enabled)
     }
 
     // MARK: Recorded automatically

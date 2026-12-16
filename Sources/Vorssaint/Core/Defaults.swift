@@ -829,7 +829,7 @@ enum DefaultsKey {
     /// UI state of the Records window, unregistered and never exported: the
     /// last view (0 days, 1 week), whether the inspector is shown (absent:
     /// shown), whether "Recorded automatically" is expanded and whether the
-    /// week view shows the whole working-time frame.
+    /// week view shows all 24 hours.
     static let timeTrackingRecordsView = "timeTrackingRecordsView"
     static let timeTrackingRecordsInspector = "timeTrackingRecordsInspector"
     static let timeTrackingRecordsRecordedOpen = "timeTrackingRecordsRecordedOpen"

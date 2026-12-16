@@ -112,7 +112,7 @@ enum TTExport {
     /// directly; decimals with the language's separator. Balances have a plain
     /// minus so they can be computed with; a day without a balance (work on a
     /// free day that does not count) leaves that field empty, like start and
-    /// end on a day without working time (`store.rs` `export_csv`).
+    /// end on a day without any (`store.rs` `export_csv`).
     static func csv(_ report: TTReport, _ texts: TimeTrackingTexts) -> String {
         func field(_ s: String) -> String {
             guard s.contains(where: { $0 == ";" || $0 == "\"" || $0 == "\n" }) else { return s }
@@ -122,8 +122,7 @@ enum TTExport {
         out += texts.csvHeader + "\r\n"
         for d in report.days {
             let balance = d.balance
-            // Without working time (a vacation day, for example) there is neither start nor end.
-            func clock(_ t: Int) -> String { d.work > 0 ? TTFormat.clock(t) : "" }
+            func clock(_ t: Int?) -> String { t.map(TTFormat.clock) ?? "" }
             // Rust formats with a point; the language only picks the separator.
             let hours = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), Double(d.work) / 3600)
                 .replacingOccurrences(of: ".", with: texts.decimalSeparator)
@@ -211,10 +210,11 @@ enum TTExport {
             pause += r.pauseSecs
             target += dayTarget
             if r.workSecs > 0 { count += 1 }
+            let bounds = d.reportBounds(settings)
             let cells = [
                 date(r.date, texts),
-                TTFormat.clockSeconds(Swift.min(r.firstStart, TTLimits.dayEnd - 1)),
-                TTFormat.clockSeconds(Swift.min(r.lastEnd, TTLimits.dayEnd - 1)),
+                bounds.start.map(TTFormat.clockSeconds) ?? "–",
+                bounds.end.map(TTFormat.clockSeconds) ?? "–",
                 hms(r.workSecs),
                 hms(r.pauseSecs),
                 dayBalance.map(TTFormat.balance) ?? "–",
@@ -251,12 +251,12 @@ enum TTExport {
             if let start = d.start {
                 s += "| \(day) | \(texts.correctionStart) | \(TTFormat.clockSeconds(start)) | – | |\n"
             }
-            for b in d.breaks {
-                s += "| \(day) | \(texts.correctionBreak) | \(TTFormat.clockSeconds(b.from)) | \(TTFormat.clockSeconds(b.to)) | |\n"
-            }
             for w in d.work {
                 let note = w.note.replacingOccurrences(of: "|", with: "/").replacingOccurrences(of: "\n", with: " ")
                 s += "| \(day) | \(texts.workWithoutMac) | \(TTFormat.clockSeconds(w.from)) | \(TTFormat.clockSeconds(w.to)) | \(note) |\n"
+            }
+            for b in d.breaks {
+                s += "| \(day) | \(texts.correctionBreak) | \(TTFormat.clockSeconds(b.from)) | \(TTFormat.clockSeconds(b.to)) | |\n"
             }
             if let end = d.end {
                 s += "| \(day) | \(texts.correctionEnd) | \(TTFormat.clockSeconds(end)) | – | |\n"
@@ -287,9 +287,15 @@ enum TTExport {
 /// (working time and breaks by the shown times) (`store.rs` `ReportDay`).
 struct TTReportDay: Hashable, Sendable {
     var date: TTDate
-    var firstStart: Int
-    var lastEnd: Int
+    /// Actual start and end, also outside the frame (`nil`: none).
+    var firstStart: Int?
+    var lastEnd: Int?
     var work: Int
+    /// Was there work at all? A block within one minute counts as a workday too.
+    var hasWork: Bool
+    /// Is there a balance: working time that counts or a target? Work on a
+    /// free day that does not count has none.
+    var hasBalance: Bool
     var pause: Int
     /// Working time that goes into the balance (`TTSettings.countedWork`; 0 on
     /// a free day where it does not count).
@@ -304,10 +310,6 @@ struct TTReportDay: Hashable, Sendable {
 
     /// Balance of the day: counted working time minus target.
     var balance: Int { counted - target }
-
-    /// Is there a balance: counted working time or a target? Work on a free
-    /// day that does not count has none.
-    var hasBalance: Bool { counted > 0 || target > 0 }
 }
 
 /// Overview of a range: the basis of CSV and PDF (`store.rs` `Report`).
@@ -331,9 +333,11 @@ struct TTReport: Hashable, Sendable {
             .filter { $0.date >= from && $0.date <= to }
             .compactMap { d in
                 guard let r = d.record(settings) else { return nil }
+                let bounds = d.reportBounds(settings)
                 return TTReportDay(
-                    date: r.date, firstStart: r.firstStart, lastEnd: r.lastEnd,
-                    work: r.shownWorkSecs, pause: r.shownPauseSecs,
+                    date: r.date, firstStart: bounds.start, lastEnd: bounds.end,
+                    work: r.shownWorkSecs, hasWork: r.workSecs > 0,
+                    hasBalance: settings.dayBalance(d, r, today: today) != nil, pause: r.shownPauseSecs,
                     counted: settings.countedWork(d.date, r.shownWorkSecs),
                     target: settings.countedTarget(d, r, today: today),
                     absence: d.absence?.label(texts) ?? "",
@@ -342,7 +346,8 @@ struct TTReport: Hashable, Sendable {
             }
         // Workdays without an entry: no working time, but the target.
         rows += settings.missingWorkdays(all, from: from, to: to, today: today).map { date in
-            TTReportDay(date: date, firstStart: 0, lastEnd: 0, work: 0, pause: 0, counted: 0,
+            TTReportDay(date: date, firstStart: nil, lastEnd: nil, work: 0, hasWork: false, hasBalance: true,
+                        pause: 0, counted: 0,
                         target: settings.dailyTarget(date), absence: "", corrected: false, warnings: [])
         }
         self.init(from: from, to: to, days: rows.ttStableSorted { $0.date < $1.date })
@@ -351,7 +356,7 @@ struct TTReport: Hashable, Sendable {
     /// Totals: working time, breaks, target and the number of days with working time.
     var totals: (work: Int, pause: Int, target: Int, days: Int) {
         days.reduce((0, 0, 0, 0)) { t, d in
-            (t.0 + d.work, t.1 + d.pause, t.2 + d.target, t.3 + (d.work > 0 ? 1 : 0))
+            (t.0 + d.work, t.1 + d.pause, t.2 + d.target, t.3 + (d.hasWork ? 1 : 0))
         }
     }
 

@@ -22,11 +22,15 @@ enum TimeTrackingTagwerkImport {
         /// Tagwerk's database has another schema: older than Tagwerk 1.2
         /// (below 3) or newer than this port knows.
         case unsupportedSchema(Int)
+        /// Tagwerk's database is encrypted (since Tagwerk 1.8, off by default).
+        /// Barforge has no SQLCipher and cannot read it.
+        case encrypted
 
         var description: String {
             switch self {
             case let .missing(path): return "There is no Tagwerk database at \(path)."
             case let .unsupportedSchema(version): return "The Tagwerk database has schema \(version); only schema 3 can be taken over."
+            case .encrypted: return "The Tagwerk database is encrypted. Turn off encryption in Tagwerk first."
             }
         }
     }
@@ -49,6 +53,16 @@ enum TimeTrackingTagwerkImport {
         bundleIdentifiers.contains(bundleIdentifier)
     }
 
+    /// A SQLite file starts with a fixed header, one encrypted by SQLCipher with
+    /// random bytes (`crypt.rs` `is_encrypted`).
+    static func isEncrypted(_ url: URL) -> Bool {
+        guard let file = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? file.close() }
+        let header = Data("SQLite format 3\0".utf8)
+        guard let head = try? file.read(upToCount: header.count), !head.isEmpty else { return false }
+        return head != header
+    }
+
     /// Replaces the content of `database` with Tagwerk's database at `source`
     /// (online backup API, consistent even while Tagwerk writes) and moves
     /// Tagwerk's preferences into `defaults`. A non-empty database is backed
@@ -56,6 +70,7 @@ enum TimeTrackingTagwerkImport {
     static func takeOver(from source: URL, into database: TimeTrackingDatabase, defaults: UserDefaults,
                          now: TTDateTime) throws -> Result {
         guard FileManager.default.fileExists(atPath: source.path) else { throw Failure.missing(source.path) }
+        guard !isEncrypted(source) else { throw Failure.encrypted }
         // Read-write but never created and never written: Tagwerk keeps its
         // database in WAL mode, and while Tagwerk is not running its `-shm`
         // file is gone, which a read-only connection cannot recreate.

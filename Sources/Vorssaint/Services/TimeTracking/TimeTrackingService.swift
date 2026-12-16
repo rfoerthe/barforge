@@ -161,14 +161,19 @@ final class TimeTrackingService: ObservableObject {
     /// Changes a day for the records window. While recording runs the change
     /// goes through the tracker, so a running period and running work away
     /// from the Mac stay consistent; while it is off, straight to the database.
-    func editDay(_ date: TTDate, _ change: (inout TTDay) throws -> Void) throws {
+    /// `change` gets what recording does right now (`nil`: it is off) and
+    /// returns what should go on afterwards (see `TimeTrackingEngine.editDay`).
+    func editDay(_ date: TTDate, _ change: (inout TTDay, TTStatus?) throws -> TTStatus?) throws {
         if let engine {
             defer { refresh() }
             try engine.editDay(date, change)
         } else {
-            try TimeTrackingDatabase.openDefault().editDay(date, now: clock.now(), change)
+            try TimeTrackingDatabase.openDefault().editDay(date, now: clock.now()) { _ = try change(&$0, nil) }
         }
     }
+
+    /// What recording does at this moment (`nil`: it is off).
+    func currentStatus() -> TTStatus? { engine?.status() }
 
     /// Takes changed settings over (workdays, free days, idle time …).
     func reloadSettings() { perform { $0.reload() } }

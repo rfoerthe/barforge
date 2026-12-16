@@ -1,6 +1,9 @@
 # Umsetzungsplan: Arbeitszeiterfassung (Time Tracking) – Portierung von Tagwerk
 
-Stand: 21.11.2026 · Quelle: Tagwerk 1.7.0 (Rust, ~22 000 Zeilen, 162 Tests) · Ziel: Barforge 1.0.7 (Swift 6.2, macOS 26)
+Stand: 16.12.2026 · Quelle: Tagwerk 2.0.0 (Rust) · Ziel: Barforge (Swift 6.2, macOS 26)
+
+Der Plan entstand am 21.11.2026 nach Tagwerk 1.7.0 (~22 000 Zeilen, 162 Tests) für Barforge 1.0.7. Was seither aus Tagwerk
+dazukam, steht in §10.
 
 > **Umsetzungsstand (22.11.2026):** M0 bis M8 sind umgesetzt, je ein Commit auf dem Branch
 > `claude/time-tracking-feature-plan-8aece7`. Alle Logik-Tests von Tagwerk sind portiert, die
@@ -11,6 +14,8 @@ Stand: 21.11.2026 · Quelle: Tagwerk 1.7.0 (Rust, ~22 000 Zeilen, 162 Tests) · 
 >   über Build und Tests geprüft, noch nicht von Hand in der laufenden App.
 > - Die Übersetzungen der 13 weiteren Sprachen stammen nicht von Muttersprachlern.
 > - M9 (Kommandozeile, Feiertage, Sommer- und Winterzeit) steht aus.
+>
+> **Nachtrag (16.12.2026):** Die Portierung entspricht Tagwerk 2.0.0 (§10).
 
 ## 1. Ziel und Abgrenzung
 
@@ -33,6 +38,8 @@ müssen übereinstimmen. Technisch und in der Bedienung folgt sie den Mustern vo
 | Prozess `--records`, Statusdatei `.status`, Abgleich über `PRAGMA data_version` | alles läuft in einem Prozess, ein gemeinsamer Store im Speicher |
 | `.lock` (nur eine Instanz) | Barforge läuft ohnehin nur einmal |
 | Import der alten `tagwerk.md` (Schema 0) | nur Import aus der Datenbank von Tagwerk 1.2 oder neuer (Schema 3) |
+| `crypt.rs` (Verschlüsselung mit SQLCipher, seit 1.8.0) | CONTRIBUTING verbietet externe Pakete. Die Übernahme erkennt eine verschlüsselte Datenbank und bittet, die Verschlüsselung in Tagwerk auszuschalten |
+| `update.rs` (Updates aus der App, seit 1.9.0, Banner im Menü seit 2.0.0) | Barforge aktualisiert sich selbst |
 
 ## 2. Grundsatzentscheidungen
 
@@ -353,3 +360,24 @@ Diese Regeln gelten für alle Meilensteine ab M1.
    - Geänderte Upstream-Dateien bekommen die Zeile `Roland Foerther` unter der Zeile von Vorssaint, falls sie fehlt.
 8. **Technik:** Swift 6.2, keine externen Pakete. Der Zugriff auf die Datenbank läuft über `import SQLite3`.
 9. **Dateien:** Die Datenbank liegt unter `PrivateFileStore.containerURL/TimeTracking/timetracking.db`, die Backups unter `…/TimeTracking/backups/`.
+
+## 10. Abgleich mit Tagwerk 2.0.0
+
+Übernommen sind die fachlichen Änderungen aus Tagwerk 1.9.1 und 2.0.0. Die Versionen 1.8.0 (Verschlüsselung) und 1.9.0
+(Updates) betreffen nur Tagwerk (§1).
+
+| Thema | Verhalten | Ort |
+|---|---|---|
+| Grenzen und Anrechnung | `reportBounds` und `editBounds` nennen die tatsächlichen Uhrzeiten, der Rahmen begrenzt nur die Anrechnung. Beginn und Feierabend dürfen außerhalb liegen. | `TTDay`, `TTExport`, `TTRecords`, `TTWeekLayout` |
+| Pausen | `TTPause` fasst Sperren und eingetragene Pausen zusammen (automatisch, manuell, kombiniert). `TTPauseChange` verschiebt, entfernt oder bucht sie als Ganzes. | `TTDay`, `TTEdits`, `RecordsBreaks`, `RecordsInspector`, `RecordsWeekView` |
+| Pause im Termin | `addBreak` schneidet Arbeit ohne Mac nicht mehr. `visibleWork` zeigt die sichtbaren Teile. | `TTDay` |
+| Hinweise und Erinnerungen | Die Prüfungen nach ArbZG und die Erinnerungen rechnen mit der tatsächlichen Arbeit. | `TTWarnings`, `TTTracker` |
+| Widerrufen | `applyHistory` setzt eine beendete Unterbrechung oder Arbeit ohne Mac fort und behält, was seither erfasst wurde. | `TTEdits`, `TimeTrackingEngine`, `RecordsModel` |
+| Status | `outsideRunning`: Der Mac erfasst, aber außerhalb des Rahmens zählt nichts. | `TTStatus`, `TTMenu` |
+| Feierabend in der Pause | Der Tag endet spätestens mit dem Beginn der laufenden Unterbrechung (`closingTime`). | `TTTracker`, `TTMenu` |
+| Import | Überlappende Pausen, überlappende Arbeit ohne Mac und Grenzen innerhalb einer Pause werden übersprungen. | `TTImport` |
+
+Die neuen `#[test]`s stehen in den vorhandenen Dateien, die zu Pausen und Widerrufen in
+`Tests/TimeTrackingHistoryTests.swift`. Die Fixtures unter `Tests/Fixtures/TimeTracking/` stammen aus Tagwerk 2.0.0. Nicht
+übernommen ist `testdata/verify_testdata.py`, weil es das Programm Tagwerk prüft; in Barforge leistet das
+`TimeTrackingParityTests`.

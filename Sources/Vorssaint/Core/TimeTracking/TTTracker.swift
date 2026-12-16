@@ -56,10 +56,8 @@ enum TTRefused: Error, Hashable, Sendable {
     case startNotBeforeEnd(Int)
     /// The end of work would not lie after the manual start (at this time).
     case endNotAfterStart(Int)
-    /// The end of work would lie before the working-time frame (which starts at
-    /// this time): today nothing would count. The evening before is meant, and
-    /// that day already ended with its frame.
-    case endBeforeFrame(Int)
+    /// The time lies within this break entered by hand.
+    case inBreak(TTBreak)
 
     /// Message for the user.
     func text(_ texts: TimeTrackingTexts) -> String {
@@ -68,8 +66,8 @@ enum TTRefused: Error, Hashable, Sendable {
             return String(format: texts.refusedStartNotBeforeEndFormat, TTFormat.clock(end))
         case let .endNotAfterStart(start):
             return String(format: texts.refusedEndNotAfterStartFormat, TTFormat.clock(start))
-        case let .endBeforeFrame(from):
-            return String(format: texts.refusedEndBeforeFrameFormat, TTFormat.clock(from))
+        case let .inBreak(b):
+            return String(format: texts.refusedInBreakFormat, TTFormat.clock(b.from), TTFormat.clock(b.to))
         }
     }
 }
@@ -85,11 +83,16 @@ struct TTForgottenAway: Hashable, Sendable {
 struct TTTodayInfo: Hashable, Sendable {
     var workSecs = 0
     var pauseSecs = 0
-    /// Effective start (manual or first unlock).
+    /// Working time for the reminders, including the work outside the frame.
+    var actualSecs = 0
+    /// The start to edit, also when a call lies before it.
+    var startBound: Int?
+    /// When the first actual work began.
     var firstStart: Int?
     /// The start was set by hand.
     var startManual = false
-    /// First automatic unlock today within the working-time frame.
+    /// First automatic unlock today, also outside the working-time frame
+    /// (after work past midnight 00:00): a later start lets the time before go.
     var autoFirst: Int?
     var mode = TTMode.auto
     /// Today's target.
@@ -147,6 +150,31 @@ struct TTTracker {
     @discardableResult
     mutating func takeBreak(_ now: TTDateTime) -> Bool {
         runningSince != nil && stop(now, reason: .userBreak)
+    }
+
+    /// After the app started or after undoing "Delete All Entries": `status`
+    /// goes on if it began today and the day takes it, otherwise recording
+    /// starts (a break only comes back while unlocked). An older restart state
+    /// must not bring an emptied free day back to life (`tracker.rs` `resume_activity`).
+    mutating func resumeActivity(_ status: TTStatus?, now: TTDateTime, locked: Bool) {
+        func today(_ since: TTDateTime) -> Bool { since <= now && since.date == now.date }
+        if freeDay(now.date) != .stopped && absent(now.date) == nil && mode(now) == .auto {
+            switch status {
+            case let .away(since, activity)? where today(since):
+                let start = day(now.date)?.awayStart(since: since, now: now, note: activity.note(texts))
+                restoreAway(since: start ?? since, activity: activity)
+                return
+            case let .onBreak(since)? where today(since) && !locked:
+                restoreBreak(since: since)
+                return
+            default:
+                break
+            }
+        }
+        if locked || !start(now) {
+            pauseReason = locked ? .locked : .manual
+            pausedSince = now
+        }
     }
 
     /// Continues a break through "Pause work" that began before the app restarted.
@@ -226,6 +254,15 @@ struct TTTracker {
         return d.absence
     }
 
+    /// After redoing a deletion the database is corrected already: ends the
+    /// running work away from the Mac without entering it again (`discard_away`).
+    mutating func discardAway(_ now: TTDateTime, locked: Bool) {
+        guard onAway else { return }
+        pauseReason = .manual
+        pausedSince = now
+        if !locked { start(now) }
+    }
+
     /// State for the restart state and the display. Precedence: absent >
     /// closed > away > break > free day > outside > running > paused.
     func status(_ now: TTDateTime) -> TTStatus {
@@ -234,7 +271,7 @@ struct TTTracker {
         if let since = pausedSince, onAway { return .away(since: since, activity: away) }
         if let since = pausedSince, onBreak { return .onBreak(since: since) }
         if counting(now.date) == false { return .freeDay }
-        if !inFrame(now) { return .outside }
+        if !inFrame(now) { return isRunning ? .outsideRunning : .outside }
         if isRunning { return .running }
         return .paused
     }
@@ -390,7 +427,7 @@ struct TTTracker {
         if absent(date) != nil { return false }
         var to = to
         let runningAway = onAway
-            && pausedSince.map { $0.date == date && from <= $0.secs && $0.secs <= to } == true
+            && pausedSince.map { $0.date == date && from <= $0.secs && $0.secs < to } == true
         if runningAway {
             // Saved in between was the running work away from the Mac up to "now".
             if now.date == date { to = Swift.max(to, now.secs) }
@@ -419,11 +456,14 @@ struct TTTracker {
         if let rec = d.record(s) {
             info.workSecs = rec.shownWorkSecs
             info.pauseSecs = rec.shownPauseSecs
-            info.firstStart = rec.workSecs > 0 || d.start != nil ? rec.firstStart : nil
+            info.startBound = d.editBounds(s).start
+            info.firstStart = d.reportBounds(s).start
         }
-        info.stretchSecs = TTDay.currentStretchSecs(d.spans(s))
+        let actual = d.actualSpans(s)
+        info.actualSecs = actual.reduce(0) { $0 + $1.len }
+        info.stretchSecs = TTDay.currentStretchSecs(actual)
         info.startManual = d.start != nil
-        info.autoFirst = d.autoBoundsInFrame(s)?.from
+        info.autoFirst = d.autoBounds(s)?.from
         info.mode = d.mode
         info.warnings = TTWarning.dayWarnings(snap, date: date, settings: s)
         return info
@@ -458,10 +498,16 @@ struct TTTracker {
     mutating func setStart(_ now: TTDateTime, at: Int?) -> Result<[TTWorkBlock], TTRefused> {
         if absent(now.date) != nil { return .success([]) }
         let at = at.map { Swift.min($0, now.secs) }
-        if case let .closed(end) = mode(now), !TTDay.boundsInOrder(start: at, end: end) {
-            return .failure(.startNotBeforeEnd(end))
+        if let d = snapshot(now).first(where: { $0.date == now.date }) {
+            if let at, let b = d.breakAtBound(at, start: true) { return .failure(.inBreak(b)) }
+            if let end = d.editBounds(settings).end, !TTDay.boundsInOrder(start: at, end: end),
+               d.end != nil || at != now.secs || !(isRunning || onAway) {
+                return .failure(.startNotBeforeEnd(end))
+            }
         }
         if let at, onAway, let since = pausedSince, since.date == now.date, since.secs < at {
+            // The part not entered yet belongs into the note about what went too.
+            Self.commitWork(&days, since, now, note: away.note(texts))
             pausedSince = TTDateTime(now.date, at)
         }
         let cut = days[dayIndex(now.date)].setStart(at)
@@ -473,26 +519,31 @@ struct TTTracker {
     /// (the latest entry wins); what went comes back. Recording goes on but
     /// nothing counts any more.
     ///
-    /// Refused is an end with which the day would count nothing: before the
-    /// working-time frame (shortly after midnight the evening before is meant;
-    /// the new day would otherwise stay locked until someone takes the end
-    /// back) or not after the manual start. During "Pause work" the day ends
-    /// with the break, not only now: the break before must not become work.
+    /// The end also works outside the working-time frame. During "Pause work"
+    /// the day ends with the break at the latest: it must not become work.
     mutating func closeDay(_ now: TTDateTime, at: Int) -> Result<[TTWorkBlock], TTRefused> {
         if absent(now.date) != nil { return .success([]) }
-        var at = at.ttClamped(0, now.secs)
-        let frameFrom = settings.rules(now.date).frameFrom
-        if at <= frameFrom { return .failure(.endBeforeFrame(frameFrom)) }
-        if onBreak, let since = pausedSince, since.date == now.date {
-            at = Swift.min(at, since.secs)
+        let start = snapshot(now).first { $0.date == now.date }?.editBounds(settings).start
+        let end: Int
+        switch Self.closingTime(at.ttClamped(0, now.secs), pause: status(now).breakStart(now.date), start: start) {
+        case let .success(value): end = value
+        case let .failure(why): return .failure(why)
         }
-        if let start = day(now.date)?.start, !TTDay.boundsInOrder(start: start, end: at) {
-            return .failure(.endNotAfterStart(start))
-        }
+        if let b = day(now.date)?.breakAtBound(end, start: false) { return .failure(.inBreak(b)) }
         if onAway {
-            endAway(TTDateTime(now.date, at))
+            endAway(TTDateTime(now.date, end))
         }
-        return .success(days[dayIndex(now.date)].setEnd(at))
+        if onBreak { pauseReason = .manual }
+        return .success(days[dayIndex(now.date)].setEnd(end))
+    }
+
+    /// The end of work that is stored for `at`, for the panel and for today's
+    /// corrections: first a running break (`pause`: its start) limits it, then
+    /// the value really saved must lie after the start (`tracker.rs` `closing_time`).
+    static func closingTime(_ at: Int, pause: Int?, start: Int?) -> Result<Int, TTRefused> {
+        let at = pause.map { Swift.min(at, $0) } ?? at
+        if let start, !TTDay.boundsInOrder(start: start, end: at) { return .failure(.endNotAfterStart(start)) }
+        return .success(at)
     }
 
     /// Takes the end of work back. The caller starts recording (if unlocked).
@@ -502,6 +553,26 @@ struct TTTracker {
             days[i].end = nil
         }
         cleanup()
+    }
+
+    /// Goes on only with the last piece of the running work away from the Mac.
+    /// Undo can make it longer again, when the block comes back with the same
+    /// end (`tracker.rs` `update_away_start`).
+    private mutating func updateAwayStart(_ day: TTDay, now: TTDateTime) {
+        guard let paused = pausedSince, paused.date == day.date else { return }
+        let old = saved.first { $0.date == day.date }
+        let note = away.note(texts)
+        // The same appointment can have been split by other work. With ⌘Z it
+        // starts at the original start of the last block again.
+        var since = paused
+        if let last = day.work.last {
+            let sameEnd = old?.work.last.map {
+                $0.to == last.to && $0.from <= since.secs && $0.to >= since.secs
+            } ?? false
+            let wasEmpty = last.to == since.secs && old.map { $0.start == last.to } ?? false
+            if last.note == note && (sameEnd || wasEmpty) { since = TTDateTime(day.date, last.from) }
+        }
+        pausedSince = day.awayStart(since: since, now: now, note: note)
     }
 
     /// Reads the days again after the database changed from outside (the
@@ -521,15 +592,21 @@ struct TTTracker {
         if let since = runningSince, deleted(since) {
             runningSince = now
         }
-        if onAway, let since = pausedSince, deleted(since) {
-            pausedSince = now
+        if onAway {
+            if let since = pausedSince, deleted(since) {
+                pausedSince = now
+            } else if let day = newDays.first(where: { $0.date == now.date }) {
+                updateAwayStart(day, now: now)
+            }
         }
         self.saved = newDays
         days = newDays
         self.settings = settings
-        if case let .closed(at) = mode(now), onAway {
-            // End of work in the records window: work away from the Mac ends with it.
-            endAway(TTDateTime(now.date, at.ttClamped(0, now.secs)))
+        if case let .closed(at) = mode(now) {
+            // An end of work in the records window also ends a break and work
+            // away from the Mac.
+            if onBreak { pauseReason = .manual }
+            if onAway { endAway(TTDateTime(now.date, at.ttClamped(0, now.secs))) }
         }
         // Absent all day today (entered in the records window): what runs ends
         // without an entry; the day takes no times.
@@ -538,8 +615,9 @@ struct TTTracker {
             pausedSince = now
             pauseReason = .manual
         }
-        // Free day, all entries deleted: recording stays off (without an entry).
-        if freeDay(now.date) == .stopped && runningSince?.date == now.date {
+        // Free day, all entries deleted: recording stays off; a break or work
+        // away from the Mac ends as well.
+        if freeDay(now.date) == .stopped {
             runningSince = nil
             pausedSince = now
             pauseReason = .manual
@@ -552,7 +630,7 @@ struct TTTracker {
     /// recording runs, it only counts after "Record today", as at the first unlock.
     mutating func syncFreeDay(_ today: TTDate) {
         if settings.autoCountsOn(today) {
-            if counting(today) == false {
+            if freeDay(today) == .uncounted {
                 days[dayIndex(today)].freeDay = nil
                 cleanup()
             }
@@ -570,7 +648,16 @@ struct TTTracker {
             days[TTDay.index(of: s.date, in: &days)].addWork(from: s.secs, to: TTLimits.dayEnd, note: note)
             s = TTDateTime(s.date.adding(days: 1), 0)
         }
-        days[TTDay.index(of: s.date, in: &days)].addWork(from: s.secs, to: end.secs, note: note)
+        let i = TTDay.index(of: s.date, in: &days)
+        let from = days[i].awayStart(since: s, now: end, note: note).secs
+        let resumed = days[i].breaks.contains { $0.to == from }
+        if let last = days[i].work.last, last.note == note, last.from <= from,
+           from < last.to || (resumed && from == last.to) {
+            // The appointment stays whole below a break.
+            days[i].work[days[i].work.count - 1].to = Swift.max(last.to, end.secs)
+        } else {
+            days[i].addWork(from: from, to: end.secs, note: note)
+        }
         days.removeAll { $0.isEmpty }
     }
 

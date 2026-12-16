@@ -103,7 +103,7 @@ private struct TimeTrackingOverview: View {
                           ? String(format: menu.ofTargetFormat, TTExport.hoursMinutesUnit(info.targetSecs)) : nil)
             figureRow(menu.breaksToday, TTExport.hoursMinutesUnit(info.pauseSecs))
             figureRow(menu.startedToday, info.firstStart.map { TTMenu.clock($0, menu) } ?? "–",
-                      note: info.startManual ? menu.manualStart : nil)
+                      note: TTMenu.startNote(info, menu: menu))
             figureRow(menu.weekBalance, TTFormat.balance(info.weekBalance),
                       color: TimeTrackingPalette.balance(info.weekBalance))
             figureRow(menu.timeAccount, TTFormat.balance(info.account),
@@ -264,14 +264,24 @@ private struct TimeTrackingActions: View {
         }
         .popover(isPresented: $choosingStart, arrowEdge: .trailing) {
             TimeTrackingTimePicker(title: menu.setStart, prompt: menu.startPrompt, choice: snapshot.menu.startChoice,
-                                   menu: menu, isPresented: $choosingStart) { service.setStart(at: $0) }
+                                   menu: menu, isPresented: $choosingStart) { at in
+                // The same minute changes nothing: an automatic start stays automatic.
+                if let bound = snapshot.today.startBound, bound / 60 == at / 60 { return }
+                service.setStart(at: at)
+            }
         }
     }
 
-    /// "End of work ›": the same choices without the first unlock.
+    /// "End of work ›": the same choices without the first unlock; during
+    /// "Pause work" at the latest where the break began.
     private var endMenu: some View {
-        TimeTrackingRowMenu(title: menu.endOfWork, symbol: "moon") {
-            relativeItems { service.closeDay(at: $0) }
+        let end = TTMenu.endMenu(breakStart: snapshot.menu.breakStart, now: service.now().secs, menu: menu)
+        return TimeTrackingRowMenu(title: end.title, symbol: "moon") {
+            ForEach(end.entries, id: \.minutes) { entry in
+                Button(entry.title) {
+                    service.closeDay(at: TTMenu.relativeTime(minutes: entry.minutes, now: service.now().secs))
+                }
+            }
             Divider()
             Button(menu.otherTime) { choosingEnd = true }
         }

@@ -139,6 +139,8 @@ struct TTMenuModel: Hashable, Sendable {
     /// picker of the start and of the end of work allows, and where it opens.
     var startChoice: TTTimeChoice
     var endChoice: TTTimeChoice
+    /// Start of the running "Pause work": the latest end of work today.
+    var breakStart: Int?
 }
 
 /// The range of the time picker (`menubar.rs` `chosen_time`): from midnight
@@ -191,23 +193,23 @@ enum TTMenu {
         let actions = self.actions(status: tracker.status(t), mode: info.mode, counting: tracker.counting(t.date),
                                    running: tracker.isRunning, away: tracker.onAway, onBreak: tracker.onBreak,
                                    hasPauses: !pauses.isEmpty, startManual: info.startManual,
-                                   autoFirst: info.autoFirst,
-                                   beforeFrame: t.secs <= tracker.settings.rules(t.date).frameFrom)
+                                   autoFirst: info.autoFirst)
         // After the end of work the start must lie before it.
         var end: Int?
-        if case let .closed(at) = info.mode { end = at - 60 }
-        let startChoice = TTTimeChoice(now: t.secs, initial: info.firstStart, earliest: nil, latest: end)
-        // The end of work lies after the manual start and within the frame.
-        let frameFrom = tracker.settings.rules(t.date).frameFrom
-        let earliest = info.startManual ? Swift.max(info.firstStart ?? frameFrom, frameFrom) : frameFrom
-        let endChoice = TTTimeChoice(now: t.secs, initial: nil, earliest: earliest + 60, latest: nil)
-        return TTMenuModel(status: status, actions: actions, startChoice: startChoice, endChoice: endChoice)
+        if case let .closed(at) = info.mode { end = Swift.max(at - 1, 0) / 60 * 60 }
+        let startChoice = TTTimeChoice(now: t.secs, initial: info.startBound, earliest: nil, latest: end)
+        // The end of work lies after the start and, during "Pause work", at
+        // the latest where the break began.
+        let breakStart = tracker.status(t).breakStart(t.date)
+        let endChoice = TTTimeChoice(now: t.secs, initial: nil, earliest: info.startBound.map { $0 / 60 * 60 + 60 },
+                                     latest: breakStart)
+        return TTMenuModel(status: status, actions: actions, startChoice: startChoice, endChoice: endChoice,
+                           breakStart: breakStart)
     }
 
     /// Which actions show (`menubar.rs:813-867`).
     static func actions(status: TTStatus, mode: TTMode, counting: Bool?, running: Bool, away: Bool,
-                        onBreak: Bool, hasPauses: Bool, startManual: Bool, autoFirst: Int?,
-                        beforeFrame: Bool) -> TTMenuActions {
+                        onBreak: Bool, hasPauses: Bool, startManual: Bool, autoFirst: Int?) -> TTMenuActions {
         var a = TTMenuActions()
         let closed = mode != .auto
         // Absent all day: nothing to record, so nothing to control.
@@ -230,9 +232,7 @@ enum TTMenu {
         a.away = !(closed || away || absent || uncounted)
         // Like the other actions only once the recorded time counts.
         a.countPause = hasPauses && !absent && !uncounted
-        // Before the frame nothing counts today yet: there is nothing to end
-        // (shortly after midnight an end of work would lock the new day).
-        a.close = !(closed || absent || uncounted || beforeFrame)
+        a.close = !(closed || absent || uncounted)
         a.reopen = closed && !absent
         return a
     }
@@ -266,6 +266,10 @@ enum TTMenu {
             return TTStatusLine(text: menu.statusFreeDayStopped, kind: .outside)
         case .freeDay:
             return TTStatusLine(text: menu.statusFreeDay, kind: .outside)
+        case .outsideRunning:
+            return TTStatusLine(text: String(format: menu.statusOutsideRunningFormat,
+                                             settings.rules(t.date).frameText(texts)),
+                                kind: .outside)
         case .outside:
             return TTStatusLine(text: String(format: menu.statusOutsideFormat,
                                              settings.rules(t.date).frameText(texts)),
@@ -352,6 +356,29 @@ enum TTMenu {
             : String(format: menu.minutesAgoFormat, minutes, clock(at, menu))
     }
 
+    /// Title and entries of "End of work ›": during "Pause work" the day ends
+    /// where the break began at the latest. The choices after it then become
+    /// one, the start of the break (`menubar.rs` `refresh`).
+    static func endMenu(breakStart: Int?, now: Int, menu: TimeTrackingMenuTexts)
+        -> (title: String, entries: [(minutes: Int, title: String)]) {
+        let entries = relativeMinutes.compactMap { minutes -> (minutes: Int, title: String)? in
+            guard let since = breakStart, relativeTime(minutes: minutes, now: now) >= since else {
+                return (minutes, relativeTitle(minutes: minutes, now: now, menu: menu))
+            }
+            return minutes == 0 ? (0, String(format: menu.breakStartFormat, clock(since, menu))) : nil
+        }
+        let title = breakStart.map { String(format: menu.endOfWorkAtLatestFormat, clock($0, menu)) } ?? menu.endOfWork
+        return (title, entries)
+    }
+
+    /// Note behind the time of the first activity: that the start was set by
+    /// hand, or the start that was set when an activity lies before it.
+    static func startNote(_ info: TTTodayInfo, menu: TimeTrackingMenuTexts) -> String? {
+        guard info.startManual else { return nil }
+        if info.firstStart == info.startBound { return menu.manualStart }
+        return info.startBound.map { String(format: menu.startSetToFormat, TTFormat.clock($0)) }
+    }
+
     /// `minutes` ago, at the earliest midnight (`chosen_time`).
     static func relativeTime(minutes: Int, now: Int) -> Int {
         Swift.max(now - minutes * 60, 0)
@@ -377,15 +404,16 @@ enum TTMenu {
     }
 
     /// Tooltip of the menu bar icon.
-    static func tooltip(kind: TTIconKind, status: TTStatus, workSecs: Int, pauseSecs: Int, error: String?,
-                        title: String, menu: TimeTrackingMenuTexts) -> String {
+    /// `stopped`: free day, all entries deleted (`TTFreeDay.stopped`).
+    static func tooltip(kind: TTIconKind, status: TTStatus, stopped: Bool = false, workSecs: Int, pauseSecs: Int,
+                        error: String?, title: String, menu: TimeTrackingMenuTexts) -> String {
         let state: String
         switch kind {
         case .running: state = menu.tipRunning
         case .away: state = menu.tipAway
         case .paused: state = menu.tipPaused
         case .onBreak: state = menu.tipBreak
-        case .outside where status == .freeDay: state = menu.tipFreeDay
+        case .outside where status == .freeDay: state = stopped ? menu.tipFreeDayStopped : menu.tipFreeDay
         case .outside: state = menu.tipOutside
         case .closed: state = menu.tipClosed
         case .absent: state = menu.tipAbsent

@@ -27,6 +27,12 @@ enum TimeTrackingStoreTests {
         staleFreeDayMarksAreDroppedOnLoad(suite)
         importSkipsWhatTheWindowWouldRefuse(suite)
         importBacksUpTheStateBefore(suite)
+        pausePreservesMeetingAcrossDatabaseAndMarkdown(suite)
+        markdownOrderDoesNotChangeTheMeetingOrItsPause(suite)
+        consistencyRejectOverlappingActivitiesInBothOrders(suite)
+        consistencySubminuteDayRetainsCountAndBalance(suite)
+        reportsShowActualBoundsAndOnlyCreditWorkInFrame(suite)
+        consistencyRapidImportsPreserveDistinctBackups(suite)
         // Barforge
         databaseFilesAreOwnerOnlyAndWAL(suite)
         newerSchemaIsRefused(suite)
@@ -34,6 +40,7 @@ enum TimeTrackingStoreTests {
         loadRangeAndRemoval(suite)
         preferencesLiveInUserDefaults(suite)
         takeOverRefusesOtherSchemas(suite)
+        takeOverNamesAnEncryptedDatabase(suite)
         takeOverReadsAClosedWALDatabase(suite)
         englishExportReadsBack(suite)
         dateTimeArithmetic(suite)
@@ -101,7 +108,7 @@ enum TimeTrackingStoreTests {
     private static func statusLineRoundTrip(_ suite: TestSuite) {
         let since = TTDateTime(date(17), hour: 12, minute: 3, second: 9)
         for status: TTStatus in [.running, .paused, .onBreak(since: since), .away(since: since, activity: .meeting),
-                                 .away(since: since, activity: .other), .outside, .freeDay, .closed, .absent] {
+                                 .away(since: since, activity: .other), .outside, .outsideRunning, .freeDay, .closed, .absent] {
             suite.expect(TTStatus(line: status.line) == status, "status \(status.line) round trip")
         }
         suite.expect(TTStatus.onBreak(since: since).line == "break 2026-11-17T12:03:09", "break line")
@@ -612,6 +619,100 @@ enum TimeTrackingStoreTests {
         }
     }
 
+    private static func pausePreservesMeetingAcrossDatabaseAndMarkdown(_ suite: TestSuite) {
+        withDirectory(suite, "pause-meeting") { dir in
+            let db = try open(dir)
+            var d = TTDay(date: date(16))
+            d.addWork(from: h(12, 0), to: h(13, 0), note: "Meeting")
+            d.addBreak(from: h(12, 15), to: h(12, 45))
+            let days = [d]
+            try db.saveDays(days, removed: [], now: now())
+            for var restored in [try db.load(), TTImport.parseFile(markdown(days, date(16), date(16), now()))] {
+                suite.expect(restored == days, "a break within a meeting survives")
+                guard !restored.isEmpty else { continue }
+                suite.expect(restored[0].visibleWork.count == 2, "the meeting shows in two parts")
+                restored[0].breaks.removeAll()
+                suite.expect(restored[0].record(st())?.workSecs == h(1, 0), "without the break the whole meeting is back")
+            }
+        }
+    }
+
+    /// The check of a file with these corrections.
+    private static func importing(_ corrections: String...) -> TTImport {
+        TTImport.check(TTImport.parseFile("## Korrekturen\n" + corrections.joined(separator: "\n")), now: now())
+    }
+
+    private static func markdownOrderDoesNotChangeTheMeetingOrItsPause(_ suite: TestSuite) {
+        let work = "| 16.11.2026 | Arbeit ohne Mac | 11:00 | 14:00 | Meeting |"
+        let pause = "| 16.11.2026 | Pause | 12:00 | 12:30 | |"
+        let original = importing(work, pause)
+        suite.expect(original == importing(pause, work), "the order of the lines does not matter")
+        guard let first = original.days.first else {
+            suite.expect(false, "the day reads")
+            return
+        }
+        suite.expect(first.record(st())?.workSecs == h(2, 30), "the break counts off")
+        suite.expect(first.work.first?.span == TTSpan(h(11, 0), h(14, 0)), "the meeting in one piece")
+        var day = first
+        day.addBreak(from: h(11, 45), to: h(12, 15))
+        let result = TTImport.check([day], now: now())
+        suite.expect(result.days.isEmpty && result.skipped.map { $0.problem.text(de) } == ["überlappende Pausen"],
+                     "overlapping breaks are skipped: \(result.skipped)")
+        day = first
+        day.start = h(12, 10)
+        suite.expect(TTImport.check([day], now: now()).days.isEmpty, "a start within a break is skipped")
+    }
+
+    private static func consistencyRejectOverlappingActivitiesInBothOrders(_ suite: TestSuite) {
+        let meeting = "| 16.11.2026 | Arbeit ohne Mac | 11:00 | 14:00 | Meeting |"
+        let call = "| 16.11.2026 | Arbeit ohne Mac | 12:00 | 12:30 | Telefonat |"
+        let result = importing(meeting, call)
+        suite.expect(result.days.isEmpty && result.skipped.count == 1, "overlapping work is skipped")
+        suite.expect(result == importing(call, meeting), "overlapping work in both orders")
+    }
+
+    private static func consistencySubminuteDayRetainsCountAndBalance(_ suite: TestSuite) {
+        var d = TTDay(date: date(16))
+        d.addPeriod(from: h(9, 0) + 10, to: h(9, 0) + 50)
+        let r = report([d], date(16), date(16), date(16))
+        suite.expect(r.totals == (0, 0, 0, 1), "40 seconds are a workday")
+        suite.expect(r.days[0].hasBalance, "40 seconds have a balance")
+        let csv = TTExport.csv(r, de)
+        suite.expect(csv.contains(";0:00;+0:00;"), csv)
+        let md = markdown([d], date(16), date(16), TTDateTime(date(16), hour: 10, minute: 0))
+        suite.expect(md.contains("1 Arbeitstag") && md.contains("+0:00 h"), md)
+    }
+
+    private static func reportsShowActualBoundsAndOnlyCreditWorkInFrame(_ suite: TestSuite) {
+        var day = TTDay(date: date(16))
+        day.addPeriod(from: h(6, 30), to: h(8, 0))
+        var early = TTDay(date: date(17))
+        early.addPeriod(from: h(5, 0), to: h(6, 0))
+        let days = [day, early]
+        let csv = TTExport.csv(report(days, date(16), date(17), date(17)), de)
+        suite.expect(csv.contains(";06:30;08:00;1:00;") && csv.contains(";05:00;06:00;0:00;"), csv)
+        let md = markdown(days, date(16), date(17), now())
+        suite.expect(md.contains("| 06:30:00 | 08:00:00 | 01:00:00 |") && md.contains("| 05:00:00 | 06:00:00 | 00:00:00 |"), md)
+    }
+
+    private static func consistencyRapidImportsPreserveDistinctBackups(_ suite: TestSuite) {
+        withDirectory(suite, "rapid-import") { dir in
+            let db = try open(dir)
+            let days = sampleDays()
+            _ = try db.importDays(days, now: now())
+            var seen = Set<URL>()
+            for _ in 0..<(TimeTrackingDatabase.maxBackups + 3) {
+                guard let backup = try db.importDays(days, now: now()) else {
+                    suite.expect(false, "rapid imports: a backup each time")
+                    continue
+                }
+                suite.expect(FileManager.default.fileExists(atPath: backup.path), "rapid imports: the new backup exists")
+                suite.expect(seen.insert(backup).inserted, "rapid imports: no name twice")
+            }
+            suite.expect(try db.load() == days, "rapid imports: the days stay")
+        }
+    }
+
     // MARK: Barforge
 
     private static func databaseFilesAreOwnerOnlyAndWAL(_ suite: TestSuite) {
@@ -788,6 +889,26 @@ enum TimeTrackingStoreTests {
                     suite.expect(failure == .missing(missing.path), "\(failure)")
                 }
                 suite.expect(try db.load().isEmpty, "nothing changed")
+            }
+        }
+    }
+
+    private static func takeOverNamesAnEncryptedDatabase(_ suite: TestSuite) {
+        withDirectory(suite, "takeover-encrypted") { dir in
+            try withDefaults { defaults in
+                let db = try open(dir.appendingPathComponent("barforge", isDirectory: true))
+                let old = dir.appendingPathComponent("old.db")
+                // SQLCipher leaves no readable header.
+                let bytes = Data((0..<8192).map { UInt8(truncatingIfNeeded: $0 &* 151 &+ 7) })
+                try bytes.write(to: old)
+                do {
+                    _ = try TimeTrackingTagwerkImport.takeOver(from: old, into: db, defaults: defaults, now: now())
+                    suite.expect(false, "an encrypted database is refused")
+                } catch let failure as TimeTrackingTagwerkImport.Failure {
+                    suite.expect(failure == .encrypted, "\(failure)")
+                }
+                suite.expect(try db.load().isEmpty && Data(contentsOf: old) == bytes, "encrypted: nothing changed")
+                suite.expect(!TimeTrackingTagwerkImport.isEncrypted(db.fileURL), "a plain database is not encrypted")
             }
         }
     }
