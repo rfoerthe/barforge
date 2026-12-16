@@ -1075,6 +1075,7 @@ private struct SettingsCaptionText: View {
 
 enum PermissionKind {
     case accessibility
+    case inputMonitoring
     case screenRecording
     case microphone
 }
@@ -1089,6 +1090,7 @@ struct PermissionRow: View {
     private var granted: Bool {
         switch kind {
         case .accessibility: return permissions.accessibility
+        case .inputMonitoring: return permissions.inputMonitoring
         case .screenRecording: return permissions.screenRecording
         case .microphone: return permissions.microphone == .granted
         }
@@ -1096,7 +1098,7 @@ struct PermissionRow: View {
 
     private var monitorsActivePermission: Bool {
         switch kind {
-        case .accessibility, .screenRecording: return true
+        case .accessibility, .inputMonitoring, .screenRecording: return true
         case .microphone: return false
         }
     }
@@ -1104,6 +1106,8 @@ struct PermissionRow: View {
     private var name: String {
         switch kind {
         case .accessibility: return l10n.s.permissionAccessibility
+        case .inputMonitoring:
+            return FeatureStrings.logitechMX(l10n.language).inputMonitoringName
         case .screenRecording: return l10n.s.permissionScreenRecording
         case .microphone:
             return FeatureStrings.recorder(l10n.language).microphonePermissionName
@@ -1127,6 +1131,8 @@ struct PermissionRow: View {
                         switch kind {
                         case .accessibility:
                             permissions.requestAccessibility()
+                        case .inputMonitoring:
+                            permissions.requestInputMonitoring()
                         case .screenRecording:
                             permissions.requestScreenRecording()
                         case .microphone:
@@ -1137,6 +1143,8 @@ struct PermissionRow: View {
                         switch kind {
                         case .accessibility:
                             permissions.openAccessibilitySettings()
+                        case .inputMonitoring:
+                            permissions.openInputMonitoringSettings()
                         case .screenRecording:
                             permissions.openScreenRecordingSettings()
                         case .microphone:

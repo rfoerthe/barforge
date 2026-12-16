@@ -37,6 +37,13 @@ enum LogitechMXModel: String, CaseIterable, Codable, Identifiable {
         0xB042: .mxMaster4,
     ]
 
+    /// Whether a Bluetooth device that cannot be asked for its name yet is
+    /// one of these mice. macOS's name for it can be changed by its owner, so
+    /// the model ID counts as well. Logitech's keyboards speak HID++ too.
+    static func isMXMaster(bluetoothName: String, modelID: UInt16) -> Bool {
+        identify(name: bluetoothName) != nil || modelIDs[modelID] != nil
+    }
+
     /// The device's own name decides ("MX Master 3S", "MX Master 3 Mac",
     /// "MX Master 4"); other Logitech mice are left alone.
     static func identify(name: String?, modelID: UInt16? = nil) -> LogitechMXModel? {

@@ -43,6 +43,34 @@ enum HIDPP {
         }
         return nil
     }
+
+    /// What macOS asks of an app before it can talk to a device.
+    enum Access: Equatable {
+        /// A receiver keeps HID++ on an interface of its own, open to all.
+        case open
+        /// A Bluetooth mouse is one device with its pointer, and opening that
+        /// takes Input Monitoring. Enough for an MX Master 4.
+        case listen
+        /// An MX Master 3 also carries a keyboard collection. It opens with
+        /// Input Monitoring, but refuses every report sent to it until the
+        /// app may post events, which comes with Accessibility.
+        case listenAndPost
+
+        func isGranted(canListen: Bool, canPost: Bool) -> Bool {
+            switch self {
+            case .open: return true
+            case .listen: return canListen
+            case .listenAndPost: return canListen && canPost
+            }
+        }
+    }
+
+    static func requiredAccess(usagePairs: [(page: Int, usage: Int)]) -> Access {
+        guard interface(usagePairs: usagePairs) != .receiver else { return .open }
+        // Generic Desktop, Keyboard.
+        return usagePairs.contains { $0.page == 0x01 && $0.usage == 0x06 } ? .listenAndPost : .listen
+    }
+
     /// A device paired straight to the Mac answers on this index; a receiver
     /// numbers its paired devices 1 through 6.
     static let directDeviceIndex: UInt8 = 0xFF

@@ -893,6 +893,7 @@ struct PermissionsPortalSections: View {
             // main thread because the AE round trip can block briefly.
             permissions.refresh()
             if visiblePermissions.contains(.accessibility)
+                || visiblePermissions.contains(.inputMonitoring)
                 || visiblePermissions.contains(.screenRecording) {
                 permissions.setActivePermissionSurface(pollingDemandID, visible: true)
             }
@@ -911,6 +912,7 @@ struct PermissionsPortalSections: View {
     private func status(for permission: AppPermission) -> PermissionPortalRow.Status {
         switch permission {
         case .accessibility: return permissions.accessibility ? .granted : .missing
+        case .inputMonitoring: return permissions.inputMonitoring ? .granted : .missing
         case .screenRecording: return permissions.screenRecording ? .granted : .missing
         case .fullDiskAccess: return permissions.fullDiskAccess ? .granted : .missing
         case .filesAndFolders:
@@ -1068,7 +1070,7 @@ private struct PermissionPortalRow: View {
 
     private var hasRequestFlow: Bool {
         switch permission {
-        case .accessibility, .screenRecording, .fullDiskAccess: return true
+        case .accessibility, .inputMonitoring, .screenRecording, .fullDiskAccess: return true
         case .notifications: return Permissions.shared.notifications == .undetermined
         case .camera: return Permissions.shared.camera == .undetermined
         case .microphone: return Permissions.shared.microphone == .undetermined
@@ -1080,6 +1082,7 @@ private struct PermissionPortalRow: View {
     private func request() {
         switch permission {
         case .accessibility: Permissions.shared.requestAccessibility()
+        case .inputMonitoring: Permissions.shared.requestInputMonitoring()
         case .screenRecording: Permissions.shared.requestScreenRecording()
         case .fullDiskAccess: Permissions.shared.requestFullDiskAccess()
         case .notifications:
@@ -1098,6 +1101,7 @@ private struct PermissionPortalRow: View {
     private func openSystemSettings() {
         switch permission {
         case .accessibility: Permissions.shared.openAccessibilitySettings()
+        case .inputMonitoring: Permissions.shared.openInputMonitoringSettings()
         case .screenRecording: Permissions.shared.openScreenRecordingSettings()
         case .fullDiskAccess: Permissions.shared.openFullDiskAccessSettings()
         case .filesAndFolders: Permissions.shared.openFilesAndFoldersSettings()
@@ -1284,6 +1288,7 @@ extension AppPermission {
     func name(_ hub: FeatureHubStrings) -> String {
         switch self {
         case .accessibility: return hub.permAccessibility
+        case .inputMonitoring: return FeatureStrings.logitechMX(L10n.shared.language).inputMonitoringName
         case .screenRecording: return hub.permScreenRecording
         case .fullDiskAccess: return hub.permFullDisk
         case .filesAndFolders: return hub.permFilesAndFolders
@@ -1299,6 +1304,7 @@ extension AppPermission {
     func explainer(_ hub: FeatureHubStrings) -> String {
         switch self {
         case .accessibility: return hub.explainAccessibility
+        case .inputMonitoring: return FeatureStrings.logitechMX(L10n.shared.language).inputMonitoringExplain
         case .screenRecording: return hub.explainScreenRecording
         case .fullDiskAccess: return hub.explainFullDisk
         case .filesAndFolders: return hub.explainFilesAndFolders

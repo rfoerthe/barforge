@@ -220,6 +220,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             }
             .store(in: &cancellables)
 
+        // A mouse paired over Bluetooth can only be opened with Input
+        // Monitoring, which can be granted apart from Accessibility.
+        Permissions.shared.$inputMonitoring
+            .removeDuplicates()
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { _ in FeatureRuntime.shared.sync([.logitechMX]) }
+            .store(in: &cancellables)
+
         // The Trash can only be watched once Full Disk Access is granted.
         Permissions.shared.$fullDiskAccess
             .removeDuplicates()

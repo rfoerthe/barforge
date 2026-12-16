@@ -39,7 +39,15 @@ struct LogitechMXSection: View {
                             .foregroundStyle(.orange)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    if models.isEmpty {
+                    if service.bluetoothBlocked {
+                        Label(text.bluetoothBlocked, systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                        // Accessibility brings Input Monitoring along, and the
+                        // page already asks for it while it is missing.
+                        if permissions.accessibility { PermissionRow(kind: .inputMonitoring) }
+                    } else if models.isEmpty {
                         Text(text.noDevice)
                             .font(.caption)
                             .foregroundStyle(.secondary)
