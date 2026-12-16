@@ -44,6 +44,12 @@ final class CommandBarService: ObservableObject {
             }
         }
 
+        // A press that opened a prompt must not confirm it on auto-repeat.
+        func consumesRepeatedReturn(_ keyCode: Int, isRepeat: Bool) -> Bool {
+            guard isRepeat, keyCode == kVK_Return || keyCode == kVK_ANSI_KeypadEnter else { return false }
+            if case .confirm = self { return true }
+            return isUninstallFlow
+        }
     }
 
     /// One line in the actions list.
@@ -286,6 +292,7 @@ final class CommandBarService: ObservableObject {
                                                   storageKey: DefaultsKey.commandBarShortcut)
         syncEmojiShortcut()
         reloadPreferenceCaches()
+        if !isEnabled(.clipboard) { pendingPaste?.cancel() }
         syncRowHotkeys()
         if !available {
             hide()
@@ -421,6 +428,7 @@ final class CommandBarService: ObservableObject {
         let id = beginPresentation()
         if let stableKey { deferredRowShortcut.schedule(stableKey, for: id) }
         reloadPreferenceCaches()
+        rememberPasteTarget(for: id)
         query = ""
         refreshResults()
         adoptASCIIInputSource()
@@ -550,6 +558,9 @@ final class CommandBarService: ObservableObject {
     }
 
     func hide() {
+        pendingPaste?.cancel()
+        pasteTarget = nil
+        savedHistoryCount = nil
         stopClipboardSearch()
         micMuteChanges = nil
         if AppFeature.textSnippets.isAvailable {
@@ -612,16 +623,6 @@ final class CommandBarService: ObservableObject {
 
     // MARK: - The bar's own keyboard layout
 
-    /// The input source the bar switched away from on open, put back on
-    /// close. Recorded whenever TIS accepts the switch: a switch that never
-    /// landed restores a source the bar never left — a no-op — while a
-    /// missing record would strand the typist on the borrowed layout.
-    private var suspendedInputSourceID: String?
-
-    var hasBorrowedInputSource: Bool {
-        suspendedInputSourceID != nil
-    }
-
     /// One-shot switch to the first enabled ASCII layout, read fresh on every
     /// open like every other preference on this path. TIS talks to the
     /// text-input server from the main thread, the way the Super key switch
@@ -632,17 +633,7 @@ final class CommandBarService: ObservableObject {
                 self.restoreSuspendedInputSource()
                 return
             }
-            let currentID = InputSourceSelection.currentSourceID()
-            guard let target = InputSourceSelection.asciiLayoutID(
-                currentID: currentID,
-                snapshots: InputSourceSelection.snapshots())
-            else { return }
-            // The record belongs to acceptance, not the landing: a switch
-            // that never landed only restores a source the bar never left —
-            // a no-op — while a missed record strands the typist on the
-            // borrowed layout.
-            guard InputSourceSelection.select(sourceID: target) else { return }
-            self.suspendedInputSourceID = currentID
+            InputSourceBorrow.borrow(restoreTo: InputSourceSelection.currentSourceID())
         }
         if Thread.isMainThread {
             apply()
@@ -652,7 +643,7 @@ final class CommandBarService: ObservableObject {
     }
 
     private func restoreSuspendedInputSource() {
-        guard let sourceID = suspendedInputSourceID else { return }
+        guard let sourceID = InputSourceBorrow.restoreTo else { return }
         // The switch waits for the next turn of the main loop. A close reached
         // through a key (Esc, Return, ⌘,) runs inside that key event's own
         // dispatch, and TIS quietly ignores a source switch asked for there —
@@ -664,17 +655,9 @@ final class CommandBarService: ObservableObject {
         let presentationID = self.presentationID
         DispatchQueue.main.async { [weak self] in
             guard let self, self.presentationID == presentationID,
-                  self.suspendedInputSourceID == sourceID else { return }
-            self.restoreBorrowedInputSource()
+                  InputSourceBorrow.restoreTo == sourceID else { return }
+            InputSourceBorrow.restore()
         }
-    }
-
-    /// The termination path cannot wait for another main-loop turn. Keep a
-    /// refused restoration pending so a later close or termination can retry.
-    func restoreBorrowedInputSource() {
-        guard let sourceID = suspendedInputSourceID,
-              InputSourceSelection.select(sourceID: sourceID) else { return }
-        suspendedInputSourceID = nil
     }
 
     /// Re-fits the panel to its content as the result list grows and
@@ -1085,9 +1068,7 @@ final class CommandBarService: ObservableObject {
         case .settingsPages, .snippets, .folders, .links:
             rows = catalog.filter { CommandBarPreferences.source(ofRowID: $0.id) == source }
         case .clipboard:
-            rows = CommandBarCatalog.clipboardBrowseEntries(limit: limit, bar: bar) { [weak self] entry in
-                self?.paste(entry)
-            }
+            rows = CommandBarCatalog.clipboardBrowseEntries(limit: limit, bar: bar, paste: pasteClipboardEntry)
         case .killProcess: rows = killProcessEntries
         case .quitApps, .answers, .calculator, .selection, .files:
             rows = []
@@ -1700,10 +1681,8 @@ final class CommandBarService: ObservableObject {
         // but not on screen over whatever the person is doing every time it
         // opens.
         if isEnabled(.clipboard) {
-            let copied = CommandBarCatalog.clipboardBrowseEntries(limit: 6, bar: bar) {
-                [weak self] entry in
-                self?.paste(entry)
-            }.filter { !hidden.contains($0.stableKey) && shown.insert($0.id).inserted }
+            let copied = CommandBarCatalog.clipboardBrowseEntries(limit: 6, bar: bar, paste: pasteClipboardEntry)
+                .filter { !hidden.contains($0.stableKey) && shown.insert($0.id).inserted }
             if !copied.isEmpty {
                 titles[rows.count] = bar.kindClipboard
                 rows.append(contentsOf: copied)
@@ -1791,7 +1770,7 @@ final class CommandBarService: ObservableObject {
         observeClipboardSearch(ClipboardHistoryService.shared)
         return CommandBarCatalog.clipboardEntries(matching: query, bar: bar, limit: limit,
             onDeferredResults: { [weak self] in self?.refreshClipboardSearch() },
-            paste: { [weak self] in self?.paste($0) })
+            paste: pasteClipboardEntry)
     }
 
     private func searchRows(for trimmed: String) -> [CommandBarEntry] {
@@ -2990,13 +2969,47 @@ final class CommandBarService: ObservableObject {
 
     // MARK: - Clipboard paste
 
-    /// Pastes one history item at the caret. The panel never activated, so
-    /// the target app still has focus; all this does is put the item on the
-    /// clipboard, wait for a clean keyboard and press ⌘V for the person.
-    private func paste(_ entry: ClipboardHistoryEntry) {
+    private var pasteTarget: (app: NSRunningApplication, pid: pid_t)?
+    private var savedHistoryCount: Int?
+    private weak var pendingPaste: ClipboardHistoryPasteRequest?
+
+    private func rememberPasteTarget(for id: UUID) {
+        pendingPaste?.cancel()
+        pasteTarget = nil
+        savedHistoryCount = nil
+        guard AppFeature.clipboardHistory.isAvailable, isEnabled(.clipboard),
+              let app = NSWorkspace.shared.frontmostApplication,
+              !app.isTerminated, app.processIdentifier > 0,
+              app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+        pasteTarget = (app, app.processIdentifier)
+
+        // Saved rows remain usable with capture off. In that case no poll
+        // supplies a baseline. Never obtain it behind a queued pick.
+        let history = ClipboardHistoryService.shared
+        if !history.isRunning, !history.entries.isEmpty {
+            history.readPasteboardChangeCount { [weak self] count in
+                guard let self, self.presentationID == id, self.isVisible else { return }
+                self.savedHistoryCount = count
+            }
+        }
+    }
+
+    private var pasteClipboardEntry: (ClipboardHistoryEntry) -> Void {
+        { [weak self, presentationID] entry in
+            self?.paste(entry, from: presentationID)
+        }
+    }
+
+    private func paste(_ entry: ClipboardHistoryEntry, from id: UUID) {
+        guard presentationID == id, isVisible else { return }
+        let target = pasteTarget
+        let history = ClipboardHistoryService.shared
+        let capturing = history.isRunning
+        let filterSensitive = UserDefaults.standard.bool(forKey: DefaultsKey.clipboardHistoryFilterSensitiveText)
+        let expected = capturing ? history.observedChangeCount : savedHistoryCount
         hide()
-        if NSWorkspace.shared.frontmostApplication?.processIdentifier
-            == ProcessInfo.processInfo.processIdentifier {
+        guard let target, let expected, NSWorkspace.shared.frontmostApplication == target.app,
+              !target.app.isTerminated, target.app.processIdentifier == target.pid else {
             NSSound.beep()
             return
         }
@@ -3012,51 +3025,49 @@ final class CommandBarService: ObservableObject {
             }
             return
         }
-        ClipboardHistoryService.shared.copy(entry) { copied in
-            guard copied else {
-                NSSound.beep()
-                return
-            }
+        let request = ClipboardHistoryPasteRequest()
+        pendingPaste = request
+        let isCurrent = { [weak self] in
+            guard let self, request.isValid, self.pendingPaste === request,
+                  self.presentationID == id, !self.isVisible,
+                  AppFeature.commandBar.isAvailable, AppFeature.clipboardHistory.isAvailable,
+                  !CommandBarPreferences.disabledSources(from: UserDefaults.standard.string(
+                      forKey: DefaultsKey.commandBarDisabledSources) ?? "").contains(.clipboard),
+                  UserDefaults.standard.bool(forKey: DefaultsKey.clipboardHistoryEnabled) == capturing,
+                  UserDefaults.standard.bool(forKey: DefaultsKey.clipboardHistoryFilterSensitiveText) == filterSensitive,
+                  history.isRunning == capturing, history.canPasteFromCommandBar,
+                  AXIsProcessTrusted(), !target.app.isTerminated, target.app.processIdentifier == target.pid,
+                  NSWorkspace.shared.frontmostApplication == target.app
+            else { return false }
+            return history.containsCommandBarEntry(entry)
+        }
+        guard isCurrent() else { NSSound.beep(); return }
+        history.copyForCommandBar(entry, expected: expected, request: request, isCurrent: isCurrent) { count in
+            guard let count else { NSSound.beep(); return }
+            guard ClipboardHistoryPasteTarget.acceptsSyntheticPaste(bundleID: target.app.bundleIdentifier) else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                Self.postPasteWhenModifiersReleased(attempt: 0)
+                Self.postPasteWhenModifiersReleased(to: target.pid, changeCount: count, request: request,
+                                                   isCurrent: isCurrent, attempt: 0)
             }
         }
     }
 
-    /// The proven dance: ⌘V posted while the summoning chord is still held
-    /// merges with those modifiers and stops being a paste in the target
-    /// app, so wait for a clean keyboard first (15 ms polls, ~1.5 s cap,
-    /// then a settle beat). Secure input means a password field; leave it be.
-    private static func postPasteWhenModifiersReleased(attempt: Int) {
-        let held = CGEventSource.flagsState(.combinedSessionState)
-            .intersection([.maskCommand, .maskAlternate, .maskShift, .maskControl])
-        if attempt >= 100 {
-            NSSound.beep()
-            return
-        }
-        guard held.isEmpty else {
+    private static func postPasteWhenModifiersReleased(to pid: pid_t, changeCount: Int,
+                                                       request: ClipboardHistoryPasteRequest,
+                                                       isCurrent: @escaping () -> Bool, attempt: Int) {
+        guard request.isValid, attempt < 100 else { NSSound.beep(); return }
+        if TransientPaste.modifiersHeld {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.015) {
-                postPasteWhenModifiersReleased(attempt: attempt + 1)
+                postPasteWhenModifiersReleased(to: pid, changeCount: changeCount, request: request,
+                                               isCurrent: isCurrent, attempt: attempt + 1)
             }
             return
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
-            guard !IsSecureEventInputEnabled() else {
-                NSSound.beep()
-                return
+            TransientPaste.postHistoryShortcut(to: pid, changeCount: changeCount,
+                                               request: request, isCurrent: isCurrent) { sent in
+                if !sent { NSSound.beep() }
             }
-            guard let source = CGEventSource(stateID: .hidSystemState),
-                  let keyDown = CGEvent(keyboardEventSource: source,
-                                        virtualKey: CGKeyCode(kVK_ANSI_V),
-                                        keyDown: true),
-                  let keyUp = CGEvent(keyboardEventSource: source,
-                                      virtualKey: CGKeyCode(kVK_ANSI_V),
-                                      keyDown: false)
-            else { return }
-            keyDown.flags = .maskCommand
-            keyUp.flags = .maskCommand
-            keyDown.post(tap: .cghidEventTap)
-            keyUp.post(tap: .cghidEventTap)
         }
     }
 
@@ -3681,15 +3692,12 @@ final class CommandBarService: ObservableObject {
                     return nil
                 }
             }
+            if self.mode.consumesRepeatedReturn(Int(event.keyCode), isRepeat: event.isARepeat) {
+                return nil
+            }
             // In a checklist, native controls own Tab, Space and arrows.
-            // Only Return in the search field means the flow's primary action,
-            // and only a fresh press: a Return still held from the app list
-            // must not confirm the review the moment its scan finishes.
+            // Only Return in the search field means the flow's primary action.
             if self.mode.isUninstallFlow {
-                if event.isARepeat,
-                   Int(event.keyCode) == kVK_Return || Int(event.keyCode) == kVK_ANSI_KeypadEnter {
-                    return nil
-                }
                 return self.handleUninstallKey(Int(event.keyCode),
                                                searchFieldFocused: panel.firstResponder is NSTextView)
                     ? nil : event
@@ -3868,5 +3876,29 @@ final class CommandBarService: ObservableObject {
         case kVK_ANSI_9, kVK_ANSI_Keypad9: return 8
         default: return nil
         }
+    }
+}
+
+/// The main thread can return a borrowed layout on quit without creating
+/// the Command Bar or checking preferences that may have changed since open.
+enum InputSourceBorrow {
+    private(set) static var restoreTo: String?
+
+    static func borrow(restoreTo currentID: String?) {
+        guard let currentID,
+              let target = InputSourceSelection.asciiLayoutID(
+                currentID: currentID,
+                snapshots: InputSourceSelection.snapshots()),
+              InputSourceSelection.select(sourceID: target)
+        else { return }
+        restoreTo = currentID
+    }
+
+    /// A refused restoration stays pending for the next close or quit.
+    static func restore() {
+        guard let sourceID = restoreTo,
+              InputSourceSelection.select(sourceID: sourceID)
+        else { return }
+        restoreTo = nil
     }
 }

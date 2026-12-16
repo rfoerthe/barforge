@@ -18,11 +18,14 @@ extension FeatureStrings {
     static func forkBuild(_ language: AppLanguage) -> ForkBuildStrings {
         switch language {
         case .enUS: return .enUS
+        case .nl: return .nl
         case .ptBR: return .ptBR
         case .tr: return .tr
         case .ru: return .ru
         case .es: return .es
+        case .ca: return .ca
         case .sk: return .sk
+        case .cs: return .cs
         case .de: return .de
         case .fr: return .fr
         case .it: return .it
@@ -126,5 +129,23 @@ extension ForkBuildStrings {
         updatesUnsignedFormat: "Ця версія не підписана Developer ID, тому не може оновлюватися сама. Нові версії є на сторінці релізів %@.",
         attribution: "Неофіційна змінена версія Vorssaint, не схвалена проєктом Vorssaint. Вільне ПЗ за ліцензією GPL-3.0-or-later, без жодних гарантій.",
         basedOnFormat: "На основі Vorssaint %@"
+    )
+    static let nl = ForkBuildStrings(
+        aboutFormat: "Gebouwd vanuit de fork %@",
+        updatesUnsignedFormat: "Deze versie is niet ondertekend met een Developer ID en kan zichzelf daarom niet bijwerken. Nieuwe versies vind je op de releasepagina van %@.",
+        attribution: "Een onofficiële, aangepaste versie van Vorssaint, niet goedgekeurd door het Vorssaint-project. Vrije software onder GPL-3.0-or-later, zonder enige garantie.",
+        basedOnFormat: "Gebaseerd op Vorssaint %@"
+    )
+    static let cs = ForkBuildStrings(
+        aboutFormat: "Sestaveno z forku %@",
+        updatesUnsignedFormat: "Tato verze není podepsaná certifikátem Developer ID, a proto se nemůže sama aktualizovat. Nové verze najdete na stránce vydání %@.",
+        attribution: "Neoficiální upravená verze aplikace Vorssaint, kterou projekt Vorssaint nepodporuje. Svobodný software pod licencí GPL-3.0-or-later, bez jakékoli záruky.",
+        basedOnFormat: "Založeno na Vorssaint %@"
+    )
+    static let ca = ForkBuildStrings(
+        aboutFormat: "Compilat a partir de la bifurcació %@",
+        updatesUnsignedFormat: "Aquesta versió no està signada amb un Developer ID, de manera que no es pot actualitzar sola. Les versions noves són a la pàgina de versions de %@.",
+        attribution: "Una versió modificada i no oficial del Vorssaint, sense el suport del projecte Vorssaint. Programari lliure amb llicència GPL-3.0-or-later, sense cap garantia.",
+        basedOnFormat: "Basat en el Vorssaint %@"
     )
 }

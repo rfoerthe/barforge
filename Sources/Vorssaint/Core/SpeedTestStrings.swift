@@ -11,6 +11,9 @@ struct SpeedTestStrings {
         case .enUS: return .init(stop: "Stop test",
                                  rateLimited: "The test server is busy. Try again in a few minutes.",
                                  server: "Test server")
+        case .nl: return .nl
+        case .cs: return .cs
+        case .ca: return .ca
         case .ptBR: return .init(stop: "Parar teste",
                                  rateLimited: "O servidor de teste está ocupado. Tente de novo em alguns minutos.",
                                  server: "Servidor de teste")

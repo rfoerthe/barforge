@@ -38,11 +38,14 @@ extension FeatureStrings {
     static func feedback(_ language: AppLanguage) -> FeedbackStrings {
         switch language {
         case .enUS: return .enUS
+        case .nl: return .nl
         case .ptBR: return .ptBR
         case .tr: return .tr
         case .ru: return .ru
         case .es: return .es
+        case .ca: return .ca
         case .sk: return .sk
+        case .cs: return .cs
         case .de: return .de
         case .fr: return .fr
         case .it: return .it
@@ -85,6 +88,36 @@ extension FeedbackStrings {
         commandFeature: "Suggest a feature",
         commandSubtitle: "Send feedback",
         diagnosticsChannelLabel: "Update channel"
+    )
+
+    static let nl = FeedbackStrings(
+        sectionTitle: "Feedback",
+        sectionCaption: "Meld een fout of stel een functie voor op GitHub, waar de beheerder van Barforge kan antwoorden.",
+        openButton: "Verstuur feedback",
+        windowTitle: "Verstuur feedback",
+        bugTitle: "Fout",
+        featureTitle: "Functievoorstel",
+        messageLabel: "Wat wil je delen?",
+        bugPlaceholder: "Vertel wat er gebeurde en wat je verwachtte.",
+        featurePlaceholder: "Beschrijf het idee en hoe het zou helpen.",
+        charactersFormat: "%d van 2000 tekens",
+        includeDiagnostics: "Voeg technische gegevens toe",
+        includeDiagnosticsCaption: "Vult alleen de hieronder getoonde technische gegevens in, zonder logbestanden.",
+        whatSentTitle: "Wat er in het formulier komt",
+        whatSentBasic: "Je gekozen categorie en bovenstaande tekst, als nieuwe issue op GitHub.",
+        whatSentDiagnostics: "De onderstaande technische gegevens.",
+        privacyNote: "Barforge verstuurt zelf niets. Je browser opent het ingevulde formulier op GitHub en de issue bestaat pas als je die daar indient. Je hebt een GitHub-account nodig.",
+        retentionNote: "Issues op GitHub zijn openbaar. Controleer de tekst voordat je die indient en verwijder alles wat je niet wilt delen.",
+        sendButton: "Ga verder op GitHub",
+        sentTitle: "Formulier geopend in je browser",
+        sentCaption: "Vul op GitHub de overige velden in en dien de issue daar in. Bedankt.",
+        copiedCaption: "De tekst was te lang voor de link en staat op je klembord. Plak die in het formulier op GitHub, vul de overige velden in en dien de issue daar in.",
+        genericError: "Het formulier kon niet in je browser worden geopend.",
+        done: "Gereed",
+        commandBug: "Meld een fout",
+        commandFeature: "Stel een functie voor",
+        commandSubtitle: "Verstuur feedback",
+        diagnosticsChannelLabel: "Updatekanaal"
     )
 
     static let ptBR = FeedbackStrings(
@@ -207,6 +240,36 @@ extension FeedbackStrings {
         diagnosticsChannelLabel: "Canal de actualización"
     )
 
+    static let ca = FeedbackStrings(
+        sectionTitle: "Comentaris",
+        sectionCaption: "Informa d’un error o suggereix una funció a GitHub, on la persona que manté el Barforge pot respondre.",
+        openButton: "Envia comentaris",
+        windowTitle: "Enviament de comentaris",
+        bugTitle: "Error",
+        featureTitle: "Idea de funció",
+        messageLabel: "Què vols compartir?",
+        bugPlaceholder: "Explica’m què ha passat i què esperaves.",
+        featurePlaceholder: "Descriu la idea i de què serviria.",
+        charactersFormat: "%d de 2000 caràcters",
+        includeDiagnostics: "Inclou detalls tècnics",
+        includeDiagnosticsCaption: "Només omple els detalls tècnics que es mostren a sota. No inclou registres.",
+        whatSentTitle: "Què inclourà el formulari",
+        whatSentBasic: "La categoria que has triat i el text de dalt, com a issue nova a GitHub.",
+        whatSentDiagnostics: "Els detalls tècnics que es mostren a sota.",
+        privacyNote: "El Barforge no envia res pel seu compte. El navegador obre el formulari omplert a GitHub i la issue no existeix fins que l’hi envies. Et cal un compte de GitHub.",
+        retentionNote: "Les issues de GitHub són públiques. Revisa el text abans d’enviar-lo i elimina el que no vulguis compartir.",
+        sendButton: "Continua a GitHub",
+        sentTitle: "Formulari obert al navegador",
+        sentCaption: "Omple els camps restants a GitHub i envia-hi la issue. Gràcies.",
+        copiedCaption: "El text era massa llarg per a l’enllaç i és al porta-retalls. Enganxa’l al formulari de GitHub, omple els camps restants i envia-hi la issue.",
+        genericError: "No s’ha pogut obrir el formulari al navegador.",
+        done: "Fet",
+        commandBug: "Informa d’un error",
+        commandFeature: "Suggereix una funció",
+        commandSubtitle: "Envia comentaris",
+        diagnosticsChannelLabel: "Canal d’actualització"
+    )
+
     static let sk = FeedbackStrings(
         sectionTitle: "Spätná väzba",
         sectionCaption: "Nahláste chybu alebo navrhnite funkciu na GitHube, kde môže odpovedať osoba, ktorá udržiava Barforge.",
@@ -235,6 +298,36 @@ extension FeedbackStrings {
         commandFeature: "Navrhnúť funkciu",
         commandSubtitle: "Poslať spätnú väzbu",
         diagnosticsChannelLabel: "Kanál aktualizácií"
+    )
+
+    static let cs = FeedbackStrings(
+        sectionTitle: "Zpětná vazba",
+        sectionCaption: "Nahlaste chybu nebo navrhněte funkci na GitHubu, kde vám může odpovědět člověk, který Barforge udržuje.",
+        openButton: "Poslat zpětnou vazbu",
+        windowTitle: "Poslat zpětnou vazbu",
+        bugTitle: "Chyba",
+        featureTitle: "Nápad na funkci",
+        messageLabel: "Co byste chtěli sdílet?",
+        bugPlaceholder: "Napište, co se stalo a co jste očekávali.",
+        featurePlaceholder: "Popište nápad a jak by pomohl.",
+        charactersFormat: "%d z 2000 znaků",
+        includeDiagnostics: "Zahrnout technické podrobnosti",
+        includeDiagnosticsCaption: "Vyplní pouze technické podrobnosti zobrazené níže. Neobsahuje záznamy.",
+        whatSentTitle: "Co se dostane do formuláře",
+        whatSentBasic: "Vybraná kategorie a text výše jako nové issue na GitHubu.",
+        whatSentDiagnostics: "Technické podrobnosti uvedené níže.",
+        privacyNote: "Barforge sám nic neodesílá. Prohlížeč otevře vyplněný formulář na GitHubu a issue vznikne, až když ho tam odešlete. Potřebujete účet na GitHubu.",
+        retentionNote: "Issues na GitHubu jsou veřejná. Před odesláním text zkontrolujte a odstraňte vše, co nechcete sdílet.",
+        sendButton: "Pokračovat na GitHub",
+        sentTitle: "Formulář se otevřel v prohlížeči",
+        sentCaption: "Vyplňte na GitHubu zbývající pole a odešlete issue tam. Děkujeme.",
+        copiedCaption: "Text byl pro odkaz příliš dlouhý a je ve schránce. Vložte ho do formuláře na GitHubu, vyplňte zbývající pole a odešlete issue tam.",
+        genericError: "Formulář se nepodařilo otevřít v prohlížeči.",
+        done: "Hotovo",
+        commandBug: "Nahlásit chybu",
+        commandFeature: "Navrhnout funkci",
+        commandSubtitle: "Poslat zpětnou vazbu",
+        diagnosticsChannelLabel: "Kanál aktualizací"
     )
 
     static let de = FeedbackStrings(
