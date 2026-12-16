@@ -16,10 +16,9 @@
 # Tools/time-tracking-testdata.py) and are generated anew on every call, together
 # with their Markdown source build/testdata/testdata.md and the generator's report
 # build/testdata/report.txt (build/ is not in the repository). They hold work away
-# from the Mac and rule violations, about 10 % days with more than 6 h without a
-# break, holidays, 30 vacation days and 6 days of time off in lieu a year as
-# absences, a day of special leave every six months and 4-6 h of work on the
-# Saturday of the week before.
+# from the Mac, absences, rule violations, four weeks with other working-time rules
+# and fixed cases for corrections: breaks within meetings, changed locks, work
+# outside working hours, start and end set by hand (the report names their days).
 #
 # Database: ~/Library/Application Support/<bundle id>/TimeTracking/timetracking.db
 #   BARFORGE_BUNDLE_ID  bundle id of the app (default de.foerther.barforge.dev, the
@@ -34,6 +33,7 @@
 # database carries the row settings('barforge_testdata', 1). A database with that
 # row is not backed up again, and --restore skips backups with it, so the real
 # data always come back. --restore refuses to overwrite a database with real data.
+# An encrypted database is left alone: turn off encryption in Barforge first.
 set -euo pipefail
 
 MODE="build"
@@ -93,6 +93,17 @@ seal() {
 # Does the file hold test data?
 is_test_db() {
   [[ "$(sqlite3 "$1" "SELECT value FROM settings WHERE key = '$TEST_KEY'" 2>/dev/null)" == "1" ]]
+}
+
+# An encrypted database (SQLCipher) has no readable header.
+is_encrypted() {
+  [[ -s "$1" && "$(head -c 15 "$1" | LC_ALL=C tr -d '\0')" != "SQLite format 3" ]]
+}
+
+guard_encrypted() {
+  if is_encrypted "$APP_DB"; then
+    fail "$APP_DB is encrypted. Turn off encryption in Barforge's Time Tracking settings first."
+  fi
 }
 
 # ---------- Build the test database -------------------------------------------
@@ -262,8 +273,8 @@ restore_app_db() {
 
 case "$MODE" in
   build)   build_test_db ;;
-  install) guard_release; build_test_db; install_test_db ;;
-  restore) guard_release; restore_app_db ;;
+  install) guard_release; guard_encrypted; build_test_db; install_test_db ;;
+  restore) guard_release; guard_encrypted; restore_app_db ;;
 esac
 
 step "Done"

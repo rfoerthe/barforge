@@ -43,6 +43,7 @@ enum TimeTrackingDatabaseError: Error, Equatable, CustomStringConvertible {
 
 final class TimeTrackingDatabase {
     static let fileName = "timetracking.db"
+    static let backupFolder = "backups"
     /// How many daily backups are kept.
     static let maxBackups = 15
     static let schemaVersion = 3
@@ -68,15 +69,20 @@ final class TimeTrackingDatabase {
     let directory: URL
     private let container: URL?
     let connection: SQLiteDatabase
+    /// The key of the database (`nil`: it is not encrypted).
+    let key: DatabaseKey?
     private var dataVersion = 0
 
     var fileURL: URL { directory.appendingPathComponent(Self.fileName) }
-    var backupDirectory: URL { directory.appendingPathComponent("backups", isDirectory: true) }
+    var backupDirectory: URL { directory.appendingPathComponent(Self.backupFolder, isDirectory: true) }
 
     /// Opens (or creates) `timetracking.db` in `directory`, owner-only. Only
     /// tests pass a directory of their own; the app uses `openDefault()`.
-    /// `container` bounds how far up `PrivateFileStore` tightens folders.
-    init(directory: URL, container: URL? = PrivateFileStore.containerURL) throws {
+    /// `container` bounds how far up `PrivateFileStore` tightens folders. The
+    /// key of an encrypted database comes from `keys` (`DatabaseKeyError`
+    /// when it is missing or does not fit).
+    init(directory: URL, container: URL? = PrivateFileStore.containerURL,
+         keys: TimeTrackingKeyStore = TimeTrackingKeychain.shared) throws {
         self.directory = directory
         self.container = container
         guard PrivateFileStore.createDirectory(at: directory, container: container) else {
@@ -85,7 +91,8 @@ final class TimeTrackingDatabase {
         let url = directory.appendingPathComponent(Self.fileName)
         // SQLite gives the -wal and -shm files the mode of the database file.
         Self.makePrivateFile(at: url)
-        connection = try SQLiteDatabase(url: url)
+        key = try TimeTrackingEncryption.isEncrypted(url) ? keys.key(for: directory) : nil
+        connection = try SQLiteDatabase(url: url, key: key)
         try connection.setBusyTimeout(seconds: 5)
         _ = try connection.text("PRAGMA journal_mode = WAL")
         try connection.execute("PRAGMA synchronous = NORMAL")
@@ -241,10 +248,23 @@ final class TimeTrackingDatabase {
     /// Returns the backup (`nil`: there was nothing to back up yet).
     @discardableResult
     func importDays(_ days: [TTDay], now: TTDateTime) throws -> URL? {
-        let name = "\(Self.backupPrefix)\(now.date.iso)-vor-import-\(Self.compactTime(now.secs)).db"
-        let backup = try backup(to: backupDirectory.appendingPathComponent(name))
+        let backup = try backup(to: importBackupURL(now: now))
         try saveDays(days, removed: [], now: now)
         return backup
+    }
+
+    /// Several imports within a second each get a backup of their own. The
+    /// counter goes on when the oldest backups are pruned.
+    private func importBackupURL(now: TTDateTime) -> URL {
+        let prefix = "\(Self.backupPrefix)\(now.date.iso)-vor-import-\(Self.compactTime(now.secs))"
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: backupDirectory.path)) ?? []
+        let used = names.compactMap { name -> Int? in
+            guard name.hasPrefix(prefix), name.hasSuffix(".db") else { return nil }
+            let suffix = name.dropFirst(prefix.count).dropLast(3)
+            return suffix.hasPrefix("_") ? Int(suffix.dropFirst()) ?? 0 : 0
+        }
+        let name = used.max().map { prefix + String(format: "_%06d.db", $0 + 1) } ?? prefix + ".db"
+        return backupDirectory.appendingPathComponent(name)
     }
 
     /// Writes `days` (empty days are deleted) and deletes `removed`, in one
@@ -296,18 +316,19 @@ final class TimeTrackingDatabase {
             if let i = day(date) { days[i].periods.append(TTSpan(from, to)) }
         }
 
-        let breaks = try db.query("SELECT date, from_s, to_s FROM breaks WHERE date BETWEEN ?1 AND ?2 ORDER BY date, idx",
-                                  range) { ($0.text(0), $0.int(1), $0.optionalInt(2)) }
-        // Open lunch breaks of early versions: breaks follow from the locks now.
-        for (date, from, to) in breaks {
-            if let to, let i = day(date) { days[i].breaks.append(TTBreak(from: from, to: Swift.max(to, from))) }
-        }
-
         let work = try db.query(
             "SELECT date, from_s, to_s, note FROM work_blocks WHERE date BETWEEN ?1 AND ?2 ORDER BY date, idx",
             range) { ($0.text(0), $0.int(1), $0.int(2), $0.text(3)) }
         for (date, from, to, note) in work {
             if let i = day(date) { days[i].addWork(from: from, to: to, note: note) }
+        }
+
+        // First the work, then the breaks over it (as in the Markdown import).
+        let breaks = try db.query("SELECT date, from_s, to_s FROM breaks WHERE date BETWEEN ?1 AND ?2 ORDER BY date, idx",
+                                  range) { ($0.text(0), $0.int(1), $0.optionalInt(2)) }
+        // Open lunch breaks of early versions: breaks follow from the locks now.
+        for (date, from, to) in breaks {
+            if let to, let i = day(date) { days[i].breaks.append(TTBreak(from: from, to: Swift.max(to, from))) }
         }
 
         let marks = try db.query("SELECT date, start_s, end_s FROM day_marks WHERE date BETWEEN ?1 AND ?2 ORDER BY date",

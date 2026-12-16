@@ -35,6 +35,8 @@ enum TimeTrackingMenuTests {
         remindersComeOncePerThreshold(suite)
         snapshotCarriesTheMenu(suite)
         shortcutsAndPreferences(suite)
+        endOfWorkDuringABreak(suite)
+        firstActivityNote(suite)
     }
 
     static func dt(_ d: Int, _ hh: Int, _ mm: Int) -> TTDateTime { TimeTrackingTrackerTests.dt(d, hh, mm) }
@@ -209,6 +211,10 @@ enum TimeTrackingMenuTests {
         var outside = tracker()
         outside.start(dt(18, 22, 30))
         suite.expect(status(outside, dt(18, 23, 0)) == TTStatusLine(
+                        text: String(format: menuDE.statusOutsideRunningFormat, "07:00–22:00 Uhr"), kind: .outside),
+                     "status: recording outside the frame")
+        outside.stop(dt(18, 23, 0), reason: .locked)
+        suite.expect(status(outside, dt(18, 23, 0)) == TTStatusLine(
                         text: "Außerhalb des Arbeitszeitrahmens (07:00–22:00 Uhr)", kind: .outside),
                      "status: outside the frame")
 
@@ -233,7 +239,7 @@ enum TimeTrackingMenuTests {
         t.start(dt(18, 6, 30))
         var a = actions(t, dt(18, 6, 45))
         suite.expect(!a.countDay && a.pause && a.pauseAction == .pause && a.away && !a.countPause && a.start
-                        && !a.close && !a.reopen, "actions: before the frame there is no end of work")
+                        && a.close && !a.reopen, "actions: before the frame the day can end too")
         a = actions(t, dt(18, 9, 0))
         suite.expect(a.close && !a.startReset, "actions: within the frame the day can end")
         t.stop(dt(18, 12, 0), reason: .locked)
@@ -249,10 +255,10 @@ enum TimeTrackingMenuTests {
         t.start(dt(18, 15, 0))
         _ = t.setStart(dt(18, 15, 0), at: hm(6, 0))
         a = actions(t, dt(18, 15, 5))
-        suite.expect(a.startReset && a.startResetUnlock == hm(7, 0),
-                     "actions: a manual start offers the first unlock in the frame")
+        suite.expect(a.startReset && a.startResetUnlock == hm(6, 30),
+                     "actions: a manual start offers the first unlock")
         suite.expect(TTMenu.startResetTitle(unlock: a.startResetUnlock, menu: menuDE)
-                        == "Erstes Entsperren verwenden  (07:00 Uhr)"
+                        == "Erstes Entsperren verwenden  (06:30 Uhr)"
                         && TTMenu.startResetTitle(unlock: nil, menu: menuDE) == "Manuellen Beginn entfernen",
                      "actions: the title of the start reset")
         suite.expect(TTMenu.relativeTitle(minutes: 0, now: hm(9, 12), menu: menuDE) == "Jetzt  (09:12 Uhr)"
@@ -327,7 +333,7 @@ enum TimeTrackingMenuTests {
         }(), now: dt(18, 17, 30), texts: de, menu: menuDE)
         suite.expect(model.startChoice.latest == hm(16, 59) && model.startChoice.initial == hm(8, 0),
                      "time: the start choice follows the day")
-        suite.expect(model.endChoice.earliest == hm(7, 1), "time: the end of work lies after the frame begins")
+        suite.expect(model.endChoice.earliest == hm(8, 1), "time: the end of work lies after the start")
     }
 
     private static func lockQuestionConditions(_ suite: TestSuite) {
@@ -403,9 +409,9 @@ enum TimeTrackingMenuTests {
                      "notices: Tagwerk's reminder ids, prefixed")
         suite.expect(TTNotice.limit(.soon, de).title == "Noch 15 Min. bis 10 Std. Arbeitszeit",
                      "notices: the reminder texts come from the rules")
-        let refused = TTNotice.entryRefused(start: false, .endBeforeFrame(hm(7, 0)), texts: de, menu: menuDE)
+        let refused = TTNotice.entryRefused(start: false, .endNotAfterStart(hm(8, 0)), texts: de, menu: menuDE)
         suite.expect(refused.id == "timeTracking.entry-refused" && refused.title == "Kein Feierabend eingetragen"
-                        && refused.body.hasPrefix("Vor 07:00 Uhr zählt heute noch nichts"),
+                        && refused.body.contains("08:00"),
                      "notices: a refused end of work")
         suite.expect(TTNotice.entryRefused(start: true, .startNotBeforeEnd(hm(17, 0)), texts: de, menu: menuDE).title
                         == "Arbeitsbeginn nicht geändert", "notices: a refused start")
@@ -504,5 +510,31 @@ enum TimeTrackingMenuTests {
             suite.expect(!FeatureStrings.timeTracking(language).panelDescription.isEmpty,
                          "\(language.rawValue): the panel section is described")
         }
+    }
+
+    private static func endOfWorkDuringABreak(_ suite: TestSuite) {
+        let plain = TTMenu.endMenu(breakStart: nil, now: hm(13, 0), menu: menuDE)
+        suite.expect(plain.title == menuDE.endOfWork && plain.entries.map(\.minutes) == TTMenu.relativeMinutes
+                        && plain.entries.first?.title == "Jetzt  (13:00 Uhr)", "end menu: without a break")
+        // On a break since 12:40: "now" is its start, 5 to 20 minutes ago would be the same.
+        let onBreak = TTMenu.endMenu(breakStart: hm(12, 40), now: hm(13, 0), menu: menuDE)
+        suite.expect(onBreak.title.contains("12:40"), "end menu: at 12:40 at the latest: \(onBreak.title)")
+        suite.expect(onBreak.entries.map(\.minutes) == TTMenu.relativeMinutes.filter { $0 == 0 || $0 > 20 },
+                     "end menu: the choices within the break become one: \(onBreak.entries)")
+        suite.expect(onBreak.entries.first?.title.contains("12:40") == true, "end menu: the start of the break")
+    }
+
+    private static func firstActivityNote(_ suite: TestSuite) {
+        var t = tracker()
+        t.start(dt(18, 8, 0))
+        suite.expect(TTMenu.startNote(t.today(dt(18, 10, 0)), menu: menuDE) == nil, "first activity: recorded")
+        _ = t.setStart(dt(18, 10, 0), at: hm(7, 30))
+        suite.expect(TTMenu.startNote(t.today(dt(18, 10, 0)), menu: menuDE) == menuDE.manualStart,
+                     "first activity: set by hand")
+        // A call before the start: the start that was set.
+        t.addWork(date(18), from: hm(7, 0), to: hm(7, 10), note: "Telefonat")
+        let info = t.today(dt(18, 10, 0))
+        suite.expect(info.firstStart == hm(7, 0) && TTMenu.startNote(info, menu: menuDE)?.contains("07:30") == true,
+                     "first activity: before the start that was set")
     }
 }

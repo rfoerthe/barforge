@@ -80,7 +80,8 @@ final class TimeTrackingStatusItem {
             let failure = TTMenu.dbFailure(fault.failure, menu)
             return TTMenu.dbErrorText(what: failure.what, detail: fault.message)
         }
-        let tooltip = TTMenu.tooltip(kind: kind, status: snapshot.status, workSecs: snapshot.today.workSecs,
+        let tooltip = TTMenu.tooltip(kind: kind, status: snapshot.status, stopped: snapshot.stopped,
+                                     workSecs: snapshot.today.workSecs,
                                      pauseSecs: snapshot.today.pauseSecs, error: error,
                                      title: FeatureStrings.timeTracking(language).title, menu: menu)
         if button.toolTip != tooltip { button.toolTip = tooltip }

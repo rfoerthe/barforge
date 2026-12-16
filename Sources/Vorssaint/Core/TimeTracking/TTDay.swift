@@ -16,8 +16,10 @@ import Foundation
 //    from the Mac the latest entry wins: setting the start or end cuts such
 //    work before or after it (`setStart`, `setEnd`); entering it afterwards
 //    lets it count before the start or after the end as well.
-// 3. Manual breaks are subtracted.
-// 4. Only what lies within the working-time frame counts.
+// 3. Manual breaks are subtracted. They only lie over work away from the Mac:
+//    the entry below stays and shows again when the break goes.
+// 4. Only what lies within the working-time frame counts. Start, end and
+//    breaks are shown and edited where they really lie, also outside it.
 //
 // On free days (weekend, deselected workdays) the recorded time only counts
 // after "Record today" (`TTDay.freeDay`); until then it is recorded but not
@@ -40,6 +42,44 @@ struct TTBreak: Hashable, Sendable {
     }
 
     var span: TTSpan { TTSpan(from, to) }
+}
+
+/// Where a break comes from (`day.rs` `Pause::origin`).
+enum TTPauseOrigin: Hashable, Sendable {
+    case automatic, manual, combined
+
+    func label(_ s: TimeTrackingRecordsStrings) -> String {
+        switch self {
+        case .automatic: return s.breakAutomatic
+        case .manual: return s.breakManual
+        case .combined: return s.breakCombined
+        }
+    }
+}
+
+/// A break as it shows: it can consist of locks and of manual entries. The
+/// original parts stay with it until saving, to compare them (`day.rs` `Pause`).
+struct TTPause: Hashable, Sendable {
+    var span: TTSpan
+    var automatic: [TTSpan]
+    var manual: [TTBreak]
+
+    var origin: TTPauseOrigin {
+        automatic.isEmpty ? .manual : manual.isEmpty ? .automatic : .combined
+    }
+
+    /// Unchanged fields keep the seconds of the recorded lock.
+    func editedSpan(from: Int, to: Int, minPause: Int) -> TTSpan {
+        func keep(_ at: Int, _ old: Int) -> Int { at / 60 == old / 60 ? old : at }
+        var sp = TTSpan(keep(from, span.from), keep(to, span.to))
+        // 12:00:37 to the chosen 12:15 would only be 14:23 minutes. With
+        // exactly the minimum the changed end takes the seconds along.
+        if sp != span && sp.len < minPause && TTSpan.shownLen(from: from, to: to) == minPause
+            && sp.from == span.from {
+            sp.to = sp.from + minPause
+        }
+        return sp
+    }
 }
 
 /// Work away from the Mac (a call or meeting while it was locked), entered
@@ -440,18 +480,70 @@ struct TTDay: Hashable, Sendable {
         return taken
     }
 
+    /// Running work away from the Mac must neither write over a break entered
+    /// meanwhile nor over a start of work set later at the next save
+    /// (`day.rs` `away_start`).
+    func awayStart(since: TTDateTime, now: TTDateTime, note: String) -> TTDateTime {
+        let afterBreak = breaks.map(\.to).max() ?? 0
+        let afterOther = work.filter { $0.note != note }.map(\.to).max() ?? 0
+        let from = Swift.max(afterBreak, afterOther, start ?? 0)
+        let earliest = TTDateTime(date, 0).adding(seconds: from)
+        return Swift.min(Swift.max(since, earliest), now)
+    }
+
+    /// Room for another break, in whole minutes. A break needs work before and
+    /// after it; on a running day "until now" is possible (`day.rs` `break_windows`).
+    func breakWindows(_ s: TTSettings, now: TTDateTime, running: Bool) -> [TTSpan] {
+        if date > now.date || uncounted || locksEntries { return [] }
+        let spans = unclippedSpans(s)
+        let minPause = s.rules(date).minPause
+        var windows: [TTSpan] = []
+        for (i, sp) in spans.enumerated() {
+            let from = i == 0 ? sp.from / 60 * 60 + 60 : (sp.from + 59) / 60 * 60
+            let live = running && date == now.date && end == nil && sp.to / 60 == now.secs / 60
+            let to = sp.to / 60 * 60 - (i + 1 == spans.count && !live ? 60 : 0)
+            // An appointment entered afterwards can reach over a manual bound.
+            // Left of the start a break may end there, right of it it may only
+            // begin after it; with the end of work it is the other way round.
+            // Only whole minutes can be chosen.
+            var left = from
+            for (bound, isStart) in [(start, true), (end, false)] {
+                guard let at = bound else { continue }
+                let right = Swift.min(Self.floorMinute(at - (isStart ? 0 : 1)), to)
+                if right - left >= minPause { windows.append(TTSpan(left, right)) }
+                left = Swift.max(left, (at + (isStart ? 1 : 0) + 59) / 60 * 60)
+                if right == to { break }
+            }
+            if to - left >= minPause { windows.append(TTSpan(left, to)) }
+        }
+        return windows
+    }
+
+    /// Down to the minute, also for -1 (Rust's `div_euclid`).
+    private static func floorMinute(_ secs: Int) -> Int {
+        secs >= 0 ? secs / 60 * 60 : (secs - 59) / 60 * 60
+    }
+
     mutating func sortBreaks() {
         breaks = breaks.ttStableSorted { ($0.from, $0.to) < ($1.from, $1.to) }
     }
 
-    /// Enters a manual break. Work away from the Mac in that time goes (the
-    /// latest entry wins).
+    /// Enters a manual break. It covers the work away from the Mac below, which
+    /// stays for when the break changes or goes.
     mutating func addBreak(from: Int, to: Int) {
         let (from, to) = (from.ttClamped(0, TTLimits.dayEnd), to.ttClamped(0, TTLimits.dayEnd))
         guard to > from else { return }
-        cutWork(from: from, to: to)
         breaks.append(TTBreak(from: from, to: to))
         sortBreaks()
+    }
+
+    /// Work away from the Mac in the pieces the inspector and the week edit on
+    /// their own: without the manual breaks over it (`day.rs` `visible_work`).
+    var visibleWork: [TTWorkBlock] {
+        work.flatMap { block in
+            breaks.reduce([block.span]) { TTSpan.subtract($0, $1.span) }
+                .map { TTWorkBlock(from: $0.from, to: $0.to, note: block.note) }
+        }
     }
 
     /// Removes work away from the Mac between `from` and `to` (blocks are
@@ -524,21 +616,61 @@ struct TTDay: Hashable, Sendable {
         return joined
     }
 
-    /// Breaks of the day: gaps between the blocks of work (by the settings `s`).
+    /// A bound of the day must not let its work start or end in the middle of a
+    /// break. Starting right after it and ending right before it works.
+    func breakAtBound(_ at: Int, start: Bool) -> TTBreak? {
+        breaks.first { start ? $0.from <= at && at < $0.to : $0.from < at && at <= $0.to }
+    }
+
+    var boundInBreak: Bool {
+        start.map { breakAtBound($0, start: true) != nil } ?? false
+            || end.map { breakAtBound($0, start: false) != nil } ?? false
+    }
+
+    /// Breaks of the day: gaps between the blocks of work (by the settings
+    /// `s`), also before and after the working-time frame, where they can be
+    /// edited too. The sum of the breaks in `record` still only takes the
+    /// blocks that count.
     func pauses(_ s: TTSettings) -> [TTSpan] {
-        let spans = self.spans(s)
+        let spans = unclippedSpans(s)
         return zip(spans, spans.dropFirst()).map { TTSpan($0.to, $1.from) }
     }
 
-    /// Work away from the Mac that counts within the frame (without manual
-    /// breaks and after the end of work), with the block it comes from.
-    func countedWork(_ s: TTSettings) -> [(span: TTSpan, block: TTWorkBlock)] {
-        let spans = self.spans(s)
-        return work.flatMap { block in
-            spans.compactMap { sp -> (span: TTSpan, block: TTWorkBlock)? in
-                let c = TTSpan(Swift.max(block.from, sp.from), Swift.min(block.to, sp.to))
-                return c.to > c.from ? (c, block) : nil
-            }
+    /// One entry per gap that really shows. Manual entries that have no effect
+    /// any more (after a bound changed, say) stay removable (`day.rs` `pause_entries`).
+    func pauseEntries(_ s: TTSettings) -> [TTPause] {
+        let gaps = pauses(s)
+        if breaks.isEmpty { return gaps.map { TTPause(span: $0, automatic: [$0], manual: []) } }
+        var entries: [TTPause] = []
+        var manual = breaks
+        var base = self
+        base.breaks = []
+        let automatic = base.pauses(s)
+        for span in gaps {
+            let parts = manual.filter { $0.from < span.to && span.from < $0.to }
+            manual.removeAll { $0.from < span.to && span.from < $0.to }
+            entries.append(TTPause(span: span, automatic: TTSpan.clip(automatic, span.from, span.to), manual: parts))
+        }
+        entries += manual.map { TTPause(span: $0.span, automatic: [], manual: [$0]) }
+        return entries.ttStableSorted { $0.span.from < $1.span.from }
+    }
+
+    /// Takes the manual entries of `pause` away and enters work away from the
+    /// Mac only for the parts of automatic gaps that become free (all but
+    /// `keep`). Work below a manual break stays as it is (`day.rs` `release_pause`).
+    mutating func releasePause(_ pause: TTPause, keep: TTSpan?, note: String) {
+        breaks.removeAll { pause.manual.contains($0) }
+        var gaps = pause.automatic
+        if let keep { gaps = TTSpan.subtract(gaps, keep) }
+        for gap in gaps { addWork(from: gap.from, to: gap.to, note: note) }
+    }
+
+    /// The part of each work away from the Mac that lies in the block `sp`,
+    /// with the entry it comes from (`day.rs` `work_in`).
+    func work(in sp: TTSpan) -> [(span: TTSpan, block: TTWorkBlock)] {
+        work.compactMap { block in
+            let part = TTSpan(Swift.max(block.from, sp.from), Swift.min(block.to, sp.to))
+            return part.to > part.from ? (part, block) : nil
         }
     }
 
@@ -557,30 +689,31 @@ struct TTDay: Hashable, Sendable {
         // not apply either: they cannot be set there and can only stem from
         // before; without recorded time they would fill the whole span between.
         let (start, end) = uncounted ? (nil, nil) : (self.start, self.end)
-        if let s = start {
-            // Start before an unlock: the time until the first unlock after it counts.
-            let first: Int
-            if unlocked.isEmpty {
-                first = spans.first?.from ?? end ?? s
-            } else {
-                // After the last lock there is no unlock anything could count up to.
-                first = unlocked.first { $0.to > s }?.from ?? s
+        if unlocked.isEmpty {
+            // With only one bound set, another appointment must not shorten the
+            // stretch there was either. Work outside it stays on its own.
+            if start != nil || end != nil,
+               let from = start ?? spans.first?.from, let to = end ?? spans.last?.to, from < to {
+                spans.append(TTSpan(from, to))
             }
-            if s < first { spans.insert(TTSpan(s, first), at: 0) }
-            spans = TTSpan.clip(spans, s, TTLimits.dayEnd)
-        }
-        if let e = end {
-            // End after a lock: the time since the last lock before it counts.
-            func fromStart(_ to: Int) -> Int { Swift.max(to, start ?? 0) }
-            let last: Int
-            if unlocked.isEmpty {
-                last = spans.last.map { fromStart($0.to) } ?? start ?? e
-            } else {
-                // Before the first unlock there is no lock anything could count from.
-                last = unlocked.last { $0.from < e }.map { fromStart($0.to) } ?? e
+        } else {
+            if let s = start {
+                // Start before an unlock: the time until the first unlock after it counts.
+                if let first = unlocked.first(where: { $0.to > s && $0.from < end ?? TTLimits.dayEnd }) {
+                    if s < first.from { spans.append(TTSpan(s, first.from)) }
+                } else if let e = end {
+                    spans.append(TTSpan(s, e))
+                }
+                spans = TTSpan.clip(spans, s, TTLimits.dayEnd)
             }
-            if e > last { spans.append(TTSpan(last, e)) }
-            spans = TTSpan.clip(spans, 0, e)
+            if let e = end {
+                // End after a lock: the time since the last lock before it counts.
+                if let last = unlocked.last(where: { $0.from < e }) {
+                    let from = Swift.max(last.to, start ?? 0)
+                    if e > from { spans.append(TTSpan(from, e)) }
+                }
+                spans = TTSpan.clip(spans, 0, e)
+            }
         }
         // Work away from the Mac entered explicitly also counts before the
         // start and after the end of work.
@@ -590,6 +723,28 @@ struct TTDay: Hashable, Sendable {
             spans = TTSpan.subtract(spans, b.span)
         }
         return spans
+    }
+
+    /// Start and end for the table and the export: including work away from the
+    /// Mac entered afterwards before the manual start or after the end of work
+    /// (`day.rs` `report_bounds`).
+    func reportBounds(_ s: TTSettings) -> (start: Int?, end: Int?) {
+        let spans = unclippedSpans(s)
+        if let first = spans.first, let last = spans.last { return (first.from, last.to) }
+        return uncounted ? (nil, nil) : (start, end)
+    }
+
+    /// Start and end to edit: the value that is set, also next to further
+    /// appointments. The frame only limits what counts (`day.rs` `edit_bounds`).
+    func editBounds(_ s: TTSettings) -> (start: Int?, end: Int?) {
+        let spans = unclippedSpans(s)
+        let start = uncounted ? nil : self.start
+        let end = uncounted ? nil : self.end
+        // A single entry outside an open bound gives no counterpart that fits
+        // (a call only before the manual start, say).
+        let first = spans.first.map(\.from).flatMap { Self.boundsInOrder(start: $0, end: end) ? $0 : nil }
+        let last = spans.last.map(\.to).flatMap { Self.boundsInOrder(start: start, end: $0) ? $0 : nil }
+        return (start ?? first, end ?? last)
     }
 
     /// Effective blocks of work by the settings `s`.
@@ -625,6 +780,21 @@ struct TTDay: Hashable, Sendable {
             out = TTSpan.subtract(out, sp)
         }
         return out
+    }
+
+    /// Blocks of work including the time outside the working-time frame (only
+    /// what lies in `spans` counts). A manual start or end cuts here too.
+    func unclippedSpans(_ s: TTSettings) -> [TTSpan] {
+        unframedSpans(minPause: s.rules(date).minPause)
+    }
+
+    /// First unlock and last lock of the day, also outside the frame (without
+    /// manual entries; short locks count as work as everywhere). After work
+    /// past midnight the day starts at 00:00. None on an uncounted free day.
+    func autoBounds(_ s: TTSettings) -> (from: Int, to: Int)? {
+        let spans = TTSpan.fillGaps(countedPeriods, minPause: s.rules(date).minPause)
+        guard let first = spans.first, let last = spans.last else { return nil }
+        return (first.from, last.to)
     }
 
     /// First unlock and last lock within the frame (without manual entries;

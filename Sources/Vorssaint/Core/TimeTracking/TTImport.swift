@@ -8,6 +8,9 @@ enum TTImportProblem: Hashable, Sendable {
     case future
     case laterToday
     case boundsReversed
+    case workOverlaps
+    case breaksOverlap
+    case boundInBreak
     case absenceWithEntries
 
     func text(_ texts: TimeTrackingTexts) -> String {
@@ -15,6 +18,9 @@ enum TTImportProblem: Hashable, Sendable {
         case .future: return texts.importProblemFuture
         case .laterToday: return texts.importProblemLaterToday
         case .boundsReversed: return texts.importProblemBoundsReversed
+        case .workOverlaps: return texts.importProblemWorkOverlaps
+        case .breaksOverlap: return texts.importProblemBreaksOverlap
+        case .boundInBreak: return texts.importProblemBoundInBreak
         case .absenceWithEntries: return texts.importProblemAbsenceWithEntries
         }
     }
@@ -71,7 +77,8 @@ struct TTImport: Hashable, Sendable {
 
     /// Checks parsed days (`parseFile`) for what the Records window does not
     /// allow either: times in the future, a start of work not before the end,
-    /// a full-day absence next to other entries. Such days are skipped: a file
+    /// overlapping work or breaks, a bound within a break, a full-day absence
+    /// next to other entries. Such days are skipped: a file
     /// edited by hand or from an older version would otherwise bring days that
     /// compute wrongly and cannot be made in the window. Breaks without a
     /// length go silently (`store.rs` `check_import`).
@@ -79,7 +86,9 @@ struct TTImport: Hashable, Sendable {
         let (today, clock) = (now.date, now.secs)
         var out = TTImport(days: [], skipped: [])
         for var d in days {
+            d.work = d.work.ttStableSorted { ($0.from, $0.to) < ($1.from, $1.to) }
             d.breaks.removeAll { $0.to <= $0.from }
+            d.sortBreaks()
             let latest = [d.periods.last?.to, d.work.last?.to, d.breaks.map(\.to).max(), d.start, d.end]
                 .compactMap { $0 }
                 .max()
@@ -90,6 +99,12 @@ struct TTImport: Hashable, Sendable {
                 problem = .laterToday
             } else if !TTDay.boundsInOrder(start: d.start, end: d.end) {
                 problem = .boundsReversed
+            } else if zip(d.work, d.work.dropFirst()).contains(where: { $0.to > $1.from }) {
+                problem = .workOverlaps
+            } else if zip(d.breaks, d.breaks.dropFirst()).contains(where: { $0.to > $1.from }) {
+                problem = .breaksOverlap
+            } else if d.boundInBreak {
+                problem = .boundInBreak
             } else if d.locksEntries && d.hasEntries {
                 problem = .absenceWithEntries
             } else {
@@ -186,6 +201,10 @@ struct TTImport: Hashable, Sendable {
             }
         }
 
+        for i in days.indices {
+            days[i].work = days[i].work.ttStableSorted { ($0.from, $0.to) < ($1.from, $1.to) }
+        }
+
         // An older file without periods: derive them from the summary.
         if !hasPeriodsSection {
             for entry in legacy {
@@ -230,13 +249,12 @@ struct TTImport: Hashable, Sendable {
             days[i].end = from
         } else if kind.contains("pause") || kind.contains("break") {
             // "läuft" (an open break of earlier versions) is skipped.
-            if let to {
-                days[i].breaks.append(TTBreak(from: from, to: Swift.max(to, from)))
-                days[i].sortBreaks()
-            }
+            if let to { days[i].addBreak(from: from, to: to) }
         } else if kind.contains("ohne mac") || kind.contains("arbeit") || kind.contains("work") {
-            if let to {
-                days[i].addWork(from: from, to: to, note: note == "–" ? "" : note)
+            // All work first: `addWork` would write over earlier rows before the
+            // check for conflicts.
+            if let to, to > from {
+                days[i].work.append(TTWorkBlock(from: from, to: to, note: note == "–" ? "" : note))
             }
         }
     }

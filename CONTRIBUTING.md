@@ -7,9 +7,10 @@ under GPL-3.0-or-later unless stated otherwise.
 
 You need macOS 26 or newer, Apple Silicon and Xcode 26 or its Command Line Tools
 (Swift 6.2 or newer; CI also builds with Xcode 26.0.1).
-The project builds with `build.sh`, without an Xcode project or external package
-dependencies. `Package.swift` supports editor indexing; it does not assemble or
-sign the app bundle.
+The project builds with `build.sh`, without an Xcode project. `Package.swift`
+supports editor indexing; it does not assemble or sign the app bundle.
+Third-party C code (cgif, SQLCipher) is vendored under `Sources/` with its license
+and an `UPSTREAM.md` naming its version; `build.sh` compiles it.
 
 ```sh
 git clone https://github.com/rfoerthe/barforge.git

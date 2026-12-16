@@ -31,10 +31,10 @@ final class TimeTrackingNotifications {
     func update(_ snapshot: TimeTrackingSnapshot, texts: TimeTrackingTexts) {
         let today = snapshot.today
         guard var reminders else {
-            reminders = TTReminders(date: snapshot.date, work: today.workSecs, stretch: today.stretchSecs)
+            reminders = TTReminders(date: snapshot.date, work: today.actualSecs, stretch: today.stretchSecs)
             return
         }
-        let notices = reminders.update(date: snapshot.date, work: today.workSecs, stretch: today.stretchSecs,
+        let notices = reminders.update(date: snapshot.date, work: today.actualSecs, stretch: today.stretchSecs,
                                        working: snapshot.isRunning || snapshot.onAway,
                                        settings: snapshot.settings, texts: texts)
         self.reminders = reminders

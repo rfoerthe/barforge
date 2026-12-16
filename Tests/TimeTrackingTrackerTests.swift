@@ -22,7 +22,7 @@ enum TimeTrackingTrackerTests {
         shortLockCountsAsWorkLongLockAsPause(suite)
         nothingCountedOutsideFrame(suite)
         closedDayCountsNothingUntilReopened(suite)
-        closeDayRefusesWhatWouldCountNothing(suite)
+        closingBeforeFrameIsAllowedButOrderStillMatters(suite)
         closeDayDuringABreakEndsWithTheBreak(suite)
         forgottenAwayEndsWithTheFrame(suite)
         manualStartEarlierAndReset(suite)
@@ -32,6 +32,15 @@ enum TimeTrackingTrackerTests {
         workdaysAndSettingOffCountAsBefore(suite)
         midnightIntoFreeDayAndSettingsChange(suite)
         clearingAnUncountedFreeDayStopsRecording(suite)
+        newActivitySurvivesOngoingMeetingAndRestart(suite)
+        ongoingMeetingRespectsRecordEdits(suite)
+        closingDuringBreakUsesEffectiveEnd(suite)
+        clearingFreeDayEndsBreakAndAway(suite)
+        stoppedSurvivesRestartEvenWhenAllDaysUsuallyCount(suite)
+        removingAdjacentBlockKeepsOngoingMeeting(suite)
+        remindersUseActualWorkEvenWhenCreditStartsLater(suite)
+        firstActivityIsNotTheManualBound(suite)
+        consistencyOutsideStatusSeparatesCaptureAndCredit(suite)
     }
 
     /// November 2026 at `hh:mm` (the 16th is a Monday, the 21st a Saturday).
@@ -361,15 +370,16 @@ enum TimeTrackingTrackerTests {
         suite.expect(!t.inFrame(dt(16, 6, 59)), "outside_frame: before")
         suite.expect(t.inFrame(dt(16, 7, 0)), "outside_frame: from 07:00")
         let early = t.today(dt(16, 6, 50))
-        suite.expect(early.workSecs == 0 && early.firstStart == nil, "outside_frame: nothing before the frame")
+        suite.expect(early.workSecs == 0 && early.firstStart == hm(6, 30), "outside_frame: nothing counts before the frame")
         let info = t.today(dt(16, 8, 0))
-        suite.expect(info.workSecs == hm(1, 0) && info.firstStart == hm(7, 0), "outside_frame: from the frame")
+        suite.expect(info.workSecs == hm(1, 0) && info.firstStart == hm(6, 30), "outside_frame: from the frame")
         if info.warnings.count == 1, case let .outsideFrame(spans, _) = info.warnings[0] {
             suite.expect(spans.count == 1, "outside_frame: one span")
         } else {
             suite.expect(false, "outside_frame: exactly one warning about it, got \(info.warnings)")
         }
-        suite.expect(info.autoFirst == hm(7, 0), "outside_frame: first unlock in the frame")
+        // Resetting means: from the first unlock, even when it lies before the frame.
+        suite.expect(info.autoFirst == hm(6, 30), "outside_frame: first unlock")
     }
 
     private static func closedDayCountsNothingUntilReopened(_ suite: TestSuite) {
@@ -395,32 +405,31 @@ enum TimeTrackingTrackerTests {
         suite.expect(t2.today(dt(17, 9, 0)).workSecs == hm(1, 0), "closed_day: next day counts")
     }
 
-    private static func closeDayRefusesWhatWouldCountNothing(_ suite: TestSuite) {
-        // Shortly after midnight the evening before is meant: the new day stays open.
+    private static func closingBeforeFrameIsAllowedButOrderStillMatters(_ suite: TestSuite) {
         var t = tracker()
         t.start(dt(16, 21, 0))
         t.rollOver(dt(17, 0, 10))
-        suite.expect(t.closeDay(dt(17, 0, 10), at: hm(0, 10)) == .failure(.endBeforeFrame(hm(7, 0))),
-                     "close_day_refuses: before the frame")
-        suite.expect(t.mode(dt(17, 0, 10)) == .auto, "close_day_refuses: still automatic")
+        suite.expect(t.closeDay(dt(17, 0, 10), at: hm(0, 10)) == .success([]), "close_before_frame: allowed")
+        suite.expect(t.mode(dt(17, 0, 10)) == .closed(hm(0, 10)), "close_before_frame: closed")
+        t.reopenDay(dt(17, 0, 10))
         t.stop(dt(17, 0, 20), reason: .locked)
         t.start(dt(17, 8, 0))
-        suite.expect(t.today(dt(17, 9, 0)).workSecs == hm(1, 0), "close_day_refuses: the day counts")
+        suite.expect(t.today(dt(17, 9, 0)).workSecs == hm(1, 0), "close_before_frame: the day counts")
         // End not after the manual start, and the other way round.
-        suite.expect((try? t.setStart(dt(17, 9, 0), at: hm(8, 30)).get()) != nil, "close_day_refuses: start set")
+        suite.expect((try? t.setStart(dt(17, 9, 0), at: hm(8, 30)).get()) != nil, "close_before_frame: start set")
         suite.expect(t.closeDay(dt(17, 9, 0), at: hm(8, 30)) == .failure(.endNotAfterStart(hm(8, 30))),
-                     "close_day_refuses: not after the start")
-        suite.expect(t.mode(dt(17, 9, 0)) == .auto, "close_day_refuses: still automatic after refusing")
+                     "close_before_frame: not after the start")
+        suite.expect(t.mode(dt(17, 9, 0)) == .auto, "close_before_frame: still automatic after refusing")
         t.addWork(date(17), from: hm(10, 0), to: hm(11, 0), note: "Meeting")
-        suite.expect((try? t.closeDay(dt(17, 12, 0), at: hm(12, 0)).get()) != nil, "close_day_refuses: end set")
+        suite.expect((try? t.closeDay(dt(17, 12, 0), at: hm(12, 0)).get()) != nil, "close_before_frame: end set")
         suite.expect(t.setStart(dt(17, 13, 0), at: hm(12, 30)) == .failure(.startNotBeforeEnd(hm(12, 0))),
-                     "close_day_refuses: start not before the end")
+                     "close_before_frame: start not before the end")
         // Nothing changed: start, work away from the Mac and working time stand.
         let d = t.days.first { $0.date == date(17) }
         suite.expect(d?.start == hm(8, 30) && d?.end == hm(12, 0) && d?.work.count == 1,
-                     "close_day_refuses: nothing changed")
-        suite.expect(t.today(dt(17, 13, 0)).workSecs == hm(3, 30), "close_day_refuses: work stands")
-        suite.expect(TTRefused.startNotBeforeEnd(hm(12, 0)).text(de).contains("12:00"), "close_day_refuses: text")
+                     "close_before_frame: nothing changed")
+        suite.expect(t.today(dt(17, 13, 0)).workSecs == hm(3, 30), "close_before_frame: work stands")
+        suite.expect(TTRefused.startNotBeforeEnd(hm(12, 0)).text(de).contains("12:00"), "close_before_frame: text")
     }
 
     private static func closeDayDuringABreakEndsWithTheBreak(_ suite: TestSuite) {
@@ -430,6 +439,7 @@ enum TimeTrackingTrackerTests {
         // "End of work → Now" half an hour later: the break does not become work.
         _ = t.closeDay(dt(16, 16, 30), at: hm(16, 30))
         suite.expect(t.mode(dt(16, 16, 30)) == .closed(hm(16, 0)), "close_during_break: ends with the break")
+        suite.expect(!t.onBreak, "close_during_break: the break is over")
         suite.expect(t.today(dt(16, 17, 0)).workSecs == hm(8, 0), "close_during_break: work")
         // An earlier end stays as chosen.
         var t2 = tracker()
@@ -496,7 +506,8 @@ enum TimeTrackingTrackerTests {
         // Running work away from the Mac only counts from the new start.
         var t2 = tracker()
         t2.goAway(dt(16, 8, 0), activity: .call)
-        suite.expect(t2.setStart(dt(16, 9, 0), at: hm(8, 30)) == .success([]), "start_after_appointment: running away")
+        let cut3 = (try? t2.setStart(dt(16, 9, 0), at: hm(8, 30)).get()) ?? []
+        suite.expect(cut3.map { $0.describe(de) } == ["Telefonat 08:00–08:30"], "start_after_appointment: running away")
         suite.expect(t2.today(dt(16, 9, 0)).workSecs == hm(0, 30), "start_after_appointment: from the start")
     }
 
@@ -604,5 +615,149 @@ enum TimeTrackingTrackerTests {
         suite.expect(!t2.isRunning, "clearing_free_day: stopped after record today")
         suite.expect(t2.counting(date(22)) == false, "clearing_free_day: not counting")
         suite.expect(t2.snapshot(dt(22, 11, 0)) == [cleared2], "clearing_free_day: nothing new")
+    }
+
+    /// At the Mac from 08:00, in a meeting since 12:00, saved at 13:00.
+    private static func meeting() -> TTTracker {
+        var t = tracker()
+        t.start(dt(16, 8, 0))
+        t.goAway(dt(16, 12, 0), activity: .meeting)
+        t.saved = t.snapshot(dt(16, 13, 0))
+        return t
+    }
+
+    private static func newActivitySurvivesOngoingMeetingAndRestart(_ suite: TestSuite) {
+        let now = dt(16, 13, 0)
+        let later = dt(16, 13, 5)
+        for (minute, to) in [(45, hm(12, 45)), (60, hm(13, 0))] {
+            var t = meeting()
+            var days = t.saved
+            days[0].addWork(from: hm(12, 15), to: to, note: "Telefonat")
+            t.replaceDays(days, settings: TTSettings(), now: now)
+            let since = minute == 60 ? dt(16, 13, 0) : dt(16, 12, minute)
+            suite.expect(t.status(now) == .away(since: since, activity: .meeting),
+                         "new_activity: the meeting goes on after the call, got \(t.status(now))")
+            var restarted = tracker(t.snapshot(now))
+            restarted.resumeActivity(t.status(now), now: now, locked: false)
+            let blocks = restarted.snapshot(later).first?.work ?? []
+            suite.expect(blocks.count == 3, "new_activity: three blocks, got \(blocks)")
+            guard blocks.count == 3 else { continue }
+            suite.expect(blocks[1].note == "Telefonat" && blocks[1].to == to, "new_activity: the call")
+            suite.expect((blocks[2].from, blocks[2].to) == (to, hm(13, 5)), "new_activity: the rest of the meeting")
+        }
+    }
+
+    private static func ongoingMeetingRespectsRecordEdits(_ suite: TestSuite) {
+        var t = meeting()
+        var edited = t.saved
+        edited[0].addBreak(from: hm(12, 15), to: hm(12, 45))
+        t.replaceDays(edited, settings: TTSettings(), now: dt(16, 13, 0))
+        suite.expect(t.pausedSince == dt(16, 12, 45), "record_edits: the meeting goes on after the break")
+        var restarted = tracker(t.snapshot(dt(16, 13, 0)))
+        restarted.resumeActivity(.away(since: dt(16, 12, 0), activity: .meeting), now: dt(16, 13, 5), locked: false)
+        suite.expect(restarted.today(dt(16, 13, 5)).pauseSecs == hm(0, 30), "record_edits: the break after a restart")
+        suite.expect(t.today(dt(16, 13, 5)).pauseSecs == hm(0, 30), "record_edits: the break")
+        t.start(dt(16, 13, 10))
+        let visible = t.days[0].visibleWork
+        suite.expect(visible.count == 2 && visible.last?.to == hm(13, 10), "record_edits: the meeting around the break")
+
+        var t2 = meeting()
+        var edited2 = t2.saved
+        edited2[0].setStart(hm(12, 15))
+        t2.replaceDays(edited2, settings: TTSettings(), now: dt(16, 13, 0))
+        suite.expect(t2.today(dt(16, 13, 0)).workSecs == hm(0, 45), "record_edits: counts from the new start")
+        suite.expect(t2.pausedSince == dt(16, 12, 15), "record_edits: the meeting from the new start")
+    }
+
+    private static func closingDuringBreakUsesEffectiveEnd(_ suite: TestSuite) {
+        var t = tracker()
+        t.start(dt(16, 6, 0))
+        t.takeBreak(dt(16, 6, 45))
+        suite.expect((try? t.closeDay(dt(16, 7, 30), at: hm(7, 30)).get()) != nil, "effective_end: closed")
+        suite.expect(t.mode(dt(16, 7, 30)) == .closed(hm(6, 45)), "effective_end: with the break")
+        suite.expect(t.today(dt(16, 7, 30)).workSecs == 0, "effective_end: nothing in the frame")
+    }
+
+    private static func clearingFreeDayEndsBreakAndAway(_ suite: TestSuite) {
+        let now = dt(21, 12, 0)
+        for away in [false, true] {
+            var t = tracker()
+            t.start(dt(21, 8, 0))
+            t.setCounting(now.date, on: true)
+            if away {
+                t.goAway(dt(21, 11, 0), activity: .meeting)
+            } else {
+                t.takeBreak(dt(21, 11, 0))
+            }
+            t.saved = t.snapshot(now)
+            var cleared = TTDay(date: now.date)
+            cleared.freeDay = .stopped
+            t.replaceDays([cleared], settings: TTSettings(), now: now)
+            suite.expect(!t.onAway && !t.onBreak, "clearing_ends: nothing runs any more")
+            suite.expect(!t.start(dt(21, 12, 30)), "clearing_ends: unlock starts nothing")
+            suite.expect(t.snapshot(dt(21, 13, 0)) == [cleared], "clearing_ends: only the decision stays")
+        }
+    }
+
+    private static func stoppedSurvivesRestartEvenWhenAllDaysUsuallyCount(_ suite: TestSuite) {
+        let now = dt(21, 13, 0)
+        var day = TTDay(date: now.date)
+        day.freeDay = .stopped
+        var t = tracker([day], everyDay)
+        t.resumeActivity(.away(since: dt(21, 12, 0), activity: .meeting), now: now, locked: false)
+        t.replaceDays([day], settings: everyDay, now: now)
+        suite.expect(t.status(now) == .freeDay, "stopped_restart: still off")
+        suite.expect(!t.start(now), "stopped_restart: nothing starts")
+        suite.expect(t.snapshot(now) == [day], "stopped_restart: the day as it was")
+        suite.expect(t.start(dt(22, 8, 0)), "stopped_restart: the next day records")
+    }
+
+    private static func removingAdjacentBlockKeepsOngoingMeeting(_ suite: TestSuite) {
+        var t = meeting()
+        let now = dt(16, 13, 0)
+        t.addWork(now.date, from: hm(11, 0), to: hm(12, 0), note: "Telefonat")
+        suite.expect(!t.removeWork(now.date, from: hm(11, 0), to: hm(12, 0), now: now),
+                     "adjacent_block: the running meeting is another one")
+        suite.expect(t.onAway, "adjacent_block: the meeting goes on")
+    }
+
+    private static func remindersUseActualWorkEvenWhenCreditStartsLater(_ suite: TestSuite) {
+        var t = tracker()
+        t.start(dt(16, 6, 30))
+        var info = t.today(dt(16, 12, 31))
+        suite.expect((info.stretchSecs, info.workSecs) == (hm(6, 1), hm(5, 31)), "reminders: the actual stretch")
+        suite.expect(TTBreakAlert.level(info.stretchSecs) == .reached, "reminders: break due")
+        info = t.today(dt(16, 16, 31))
+        suite.expect((info.actualSecs, info.workSecs) == (hm(10, 1), hm(9, 31)), "reminders: the actual work")
+        suite.expect(TTLimitAlert.level(info.actualSecs) == .reached, "reminders: limit reached")
+    }
+
+    private static func firstActivityIsNotTheManualBound(_ suite: TestSuite) {
+        var day = TTDay(date: date(16))
+        day.addPeriod(from: hm(8, 0), to: hm(17, 0))
+        day.setStart(hm(9, 0))
+        day.addWork(from: hm(7, 0), to: hm(7, 30), note: "Telefonat")
+        day.addBreak(from: hm(12, 0), to: hm(13, 0))
+        var t = tracker([day])
+        let now = dt(16, 17, 0)
+        let info = t.today(now)
+        suite.expect(info.firstStart == hm(7, 0), "first_activity: the call")
+        suite.expect(info.startBound == hm(9, 0), "first_activity: the manual start")
+        func inBreak(_ result: Result<[TTWorkBlock], TTRefused>) -> Bool {
+            if case .failure(.inBreak) = result { return true } else { return false }
+        }
+        suite.expect(inBreak(t.setStart(now, at: hm(12, 30))), "first_activity: no start within a break")
+        suite.expect(inBreak(t.closeDay(now, at: hm(12, 30))), "first_activity: no end within a break")
+        suite.expect(t.snapshot(now) == [day], "first_activity: nothing changed")
+    }
+
+    private static func consistencyOutsideStatusSeparatesCaptureAndCredit(_ suite: TestSuite) {
+        var t = tracker()
+        let at = dt(16, 6, 45)
+        t.start(dt(16, 6, 0))
+        suite.expect(t.status(at) == .outsideRunning && t.status(at).running, "outside_status: recording, not counting")
+        suite.expect(t.today(at).workSecs == 0, "outside_status: nothing counts")
+        t.stop(at, reason: .locked)
+        suite.expect(t.status(at) == .outside && !t.status(at).running, "outside_status: locked")
     }
 }

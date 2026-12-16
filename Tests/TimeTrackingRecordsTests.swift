@@ -25,6 +25,8 @@ enum TimeTrackingRecordsTests {
         historyMergesFollowUpsAndForgetsRedo(suite)
         accountCardNamesStartAndCarry(suite)
         filterByPeriodAndMarks(suite)
+        TimeTrackingHistoryTests.run(suite)
+        TimeTrackingEncryptionTests.run(suite)
 
         editsChangeTheDay(suite)
         rowsGroupWeeksAndMissingDays(suite)
@@ -46,8 +48,9 @@ enum TimeTrackingRecordsTests {
         return TTEditStep(name: name, date: date(d), before: before, after: before)
     }
 
-    static func refusal(_ d: TTDay, _ edit: TTEdit, _ s: TTSettings, _ now: TTDateTime) -> String? {
-        TTEdits.refusal(d, edit, settings: s, now: now, texts, de)
+    static func refusal(_ d: TTDay, _ edit: TTEdit, _ s: TTSettings, _ now: TTDateTime,
+                        running: Bool = false) -> String? {
+        TTEdits.refusal(d, edit, settings: s, now: now, running: running, texts, de)
     }
 
     // MARK: records.rs
@@ -77,12 +80,12 @@ enum TimeTrackingRecordsTests {
         // Meanwhile the Mac keeps recording, and the menu ends the day.
         day.addPeriod(from: hm(13, 0), to: hm(17, 0))
         day.end = hm(17, 0)
-        suite.expect(TTCorrections.rewind(&day, done: after, target: before) == .done, "undo: done")
+        suite.expect(TTCorrections.rewind(&day, done: after, target: before, texts) == .done, "undo: done")
         suite.expect(day.start == nil && day.work.count == 1, "undo: start and work away from the Mac back")
         suite.expect(day.end == hm(17, 0), "undo: the end of work from the menu stays")
         suite.expect(day.periods.count == 2, "undo: recorded time stays")
         // Redo: the start again, the work away from the Mac goes again.
-        suite.expect(TTCorrections.rewind(&day, done: before, target: after) == .done, "redo: done")
+        suite.expect(TTCorrections.rewind(&day, done: before, target: after, texts) == .done, "redo: done")
         suite.expect(day.start == hm(8, 0) && day.work.isEmpty && day.end == hm(17, 0), "redo: the step again")
     }
 
@@ -96,7 +99,7 @@ enum TimeTrackingRecordsTests {
         // Meanwhile new work away from the Mac ("Keep working away from the Mac").
         day.addWork(from: hm(12, 0), to: hm(13, 0), note: "Telefonat")
         var changed = day
-        var rewind = TTCorrections.rewind(&day, done: after, target: before)
+        var rewind = TTCorrections.rewind(&day, done: after, target: before, texts)
         suite.expect(rewind == .partial([.work]), "undo: only partly: \(rewind)")
         suite.expect(day.start == nil, "undo: the start goes")
         suite.expect(day.work == changed.work, "undo: the new work away from the Mac stays")
@@ -115,7 +118,7 @@ enum TimeTrackingRecordsTests {
         after = TTCorrections.of(day)
         day.start = hm(7, 30)
         changed = day
-        rewind = TTCorrections.rewind(&day, done: after, target: before)
+        rewind = TTCorrections.rewind(&day, done: after, target: before, texts)
         suite.expect(rewind == .refused(.changed([.start])), "undo: refused: \(rewind)")
         suite.expect(day == changed, "undo: refused leaves the day")
         let redo = TTEdits.rewindNote(redo: true, name: name, date: date(17), rewind, texts, de)
@@ -135,7 +138,7 @@ enum TimeTrackingRecordsTests {
         var after = TTCorrections.of(day)
         day.addPeriod(from: hm(9, 0), to: hm(10, 0))
         let changed = day
-        let rewind = TTCorrections.rewind(&day, done: after, target: before)
+        let rewind = TTCorrections.rewind(&day, done: after, target: before, texts)
         suite.expect(rewind == .refused(.absenceBesideEntries), "undo: no absence next to entries")
         suite.expect(day == changed, "undo: the day stays")
         let note = TTEdits.rewindNote(redo: false, name: TTEditName.setAbsence.title(de), date: date(17), rewind,
@@ -150,9 +153,16 @@ enum TimeTrackingRecordsTests {
         day.end = nil
         after = TTCorrections.of(day)
         day.start = hm(13, 0)
-        suite.expect(TTCorrections.rewind(&day, done: after, target: before) == .refused(.order),
+        suite.expect(TTCorrections.rewind(&day, done: after, target: before, texts) == .refused(.order),
                      "undo: start not before the end")
         suite.expect(day.end == nil, "undo: the end stays removed")
+
+        // Meanwhile a break over the old end.
+        day.start = nil
+        day.addBreak(from: hm(11, 45), to: hm(12, 15))
+        suite.expect(TTCorrections.rewind(&day, done: after, target: before, texts) == .refused(.duringBreak),
+                     "undo: no end within a break")
+        suite.expect(day.end == nil, "undo: the end stays removed next to the break")
     }
 
     private static func wholeDayRestoresRecordedPeriods(_ suite: TestSuite) {
@@ -164,21 +174,21 @@ enum TimeTrackingRecordsTests {
         let original = day
         var cleared = TTDay(date: date(17))
         let after = TTCorrections.whole(cleared)
-        suite.expect(TTCorrections.rewind(&cleared, done: after, target: before) == .done, "undo clear: done")
+        suite.expect(TTCorrections.rewind(&cleared, done: after, target: before, texts) == .done, "undo clear: done")
         suite.expect(cleared == original, "undo brings the whole day back")
         // Redo deletes everything again, the recorded times too.
-        suite.expect(TTCorrections.rewind(&cleared, done: before, target: after) == .done, "redo clear: done")
+        suite.expect(TTCorrections.rewind(&cleared, done: before, target: after, texts) == .done, "redo clear: done")
         suite.expect(cleared.isEmpty, "redo empties the day")
 
         // Today: after deleting, the Mac keeps recording; that stays on undo.
         var today = TTDay(date: date(17))
         today.addPeriod(from: hm(13, 0), to: hm(14, 0))
-        suite.expect(TTCorrections.rewind(&today, done: after, target: before) == .done, "undo today: done")
+        suite.expect(TTCorrections.rewind(&today, done: after, target: before, texts) == .done, "undo today: done")
         suite.expect(today.periods == [TTSpan(hm(8, 0), hm(12, 0)), TTSpan(hm(13, 0), hm(14, 0))],
                      "undo today keeps what was recorded since")
         suite.expect(today.breaks == original.breaks, "undo today: the breaks are back")
         // Redo deletes only what deleting had deleted.
-        suite.expect(TTCorrections.rewind(&today, done: before, target: after) == .done, "redo today: done")
+        suite.expect(TTCorrections.rewind(&today, done: before, target: after, texts) == .done, "redo today: done")
         suite.expect(today.periods == [TTSpan(hm(13, 0), hm(14, 0))], "redo today keeps the new time")
         suite.expect(today.breaks.isEmpty && today.absence == nil, "redo today removes the rest")
     }
@@ -193,6 +203,9 @@ enum TimeTrackingRecordsTests {
                      "refusal: nothing after now")
         suite.expect(refusal(day, .addWork(hm(9, 0), hm(11, 0), ""), s, now) != nil, "refusal: work after now")
         suite.expect(refusal(day, .setEnd(hm(10, 0)), s, now) == nil, "refusal: an end now is fine")
+        suite.expect(refusal(day, .addBreak(hm(9, 0), hm(9, 14)), s, now) != nil, "refusal: a break under the minimum")
+        suite.expect(refusal(day, .addBreak(hm(9, 0), hm(9, 0)), s, now) != nil, "refusal: an empty break")
+        suite.expect(refusal(day, .addBreak(hm(9, 0), hm(9, 15)), s, now) == nil, "refusal: the minimum break is fine")
         // Future days: only the absence (and removing).
         let tomorrow = TTDay(date: date(19))
         for edit in [TTEdit.setStart(hm(8, 0)), .setEnd(hm(17, 0)), .addBreak(hm(12, 0), hm(12, 30)),
@@ -290,7 +303,9 @@ enum TimeTrackingRecordsTests {
     }
 
     private static func clearDayTextListsEntries(_ suite: TestSuite) {
-        func text(_ d: TTDay, _ today: Bool) -> String { TTEdits.clearDayText(d, isToday: today, texts, de) }
+        func text(_ d: TTDay, _ today: Bool, free: Bool = false, _ status: TTStatus? = nil) -> String {
+            TTEdits.clearDayText(d, isToday: today, free: free, status: status, texts, de)
+        }
         var day = TTDay(date: date(17))
         day.addPeriod(from: 8 * 3600, to: 12 * 3600)
         day.addPeriod(from: 13 * 3600, to: 17 * 3600)
@@ -308,14 +323,19 @@ enum TimeTrackingRecordsTests {
         var sat = TTDay(date: date(21))
         sat.addPeriod(from: 10 * 3600, to: 12 * 3600)
         sat.freeDay = .uncounted
-        suite.expect(text(sat, true) == "Das betrifft 1 automatisch erfasste Zeit. Die automatische Erfassung bleibt "
+        suite.expect(text(sat, true, free: true) == "Das betrifft 1 automatisch erfasste Zeit. Die automatische Erfassung bleibt "
                         + "heute aus, bis im Panel „Heute erfassen“ gewählt ist. ⌘Z nimmt das zurück.",
-                     "clear: free day today: \(text(sat, true))")
+                     "clear: free day today: \(text(sat, true, free: true))")
         // With "Record today" too: the mark goes with it.
         sat.freeDay = .counted
-        suite.expect(text(sat, true).contains("bleibt heute aus"), "clear: counted free day today")
-        suite.expect(text(sat, false).hasSuffix("Das betrifft 1 automatisch erfasste Zeit. ⌘Z nimmt das zurück."),
+        suite.expect(text(sat, true, free: true).contains("bleibt heute aus"), "clear: counted free day today")
+        suite.expect(text(sat, false, free: true).hasSuffix("Das betrifft 1 automatisch erfasste Zeit. ⌘Z nimmt das zurück."),
                      "clear: free day in the past")
+        // What runs on a free day ends with it.
+        suite.expect(text(sat, true, free: true, .onBreak(since: at(21, 11, 0))).hasPrefix(de.clearEndsBreak),
+                     "clear: ends the running break")
+        suite.expect(text(sat, true, free: true, .away(since: at(21, 11, 0), activity: .meeting)).hasPrefix("„Meeting“ seit 11:00"),
+                     "clear: ends the running meeting: \(text(sat, true, free: true, .away(since: at(21, 11, 0), activity: .meeting)))")
     }
 
     private static func uncountedFreeDayAllowsOnlyWhatMenuAndWeekAllow(_ suite: TestSuite) {
@@ -328,7 +348,9 @@ enum TimeTrackingRecordsTests {
             suite.expect(TTEdits.refuses(sat, edit), "uncounted refuses \(edit.name)")
         }
         // … removing, work away from the Mac, counting and clearing work.
-        for edit in [TTEdit.setStart(nil), .setEnd(nil), .removeBreak(0), .addWork(16 * 3600, 17 * 3600, ""),
+        let lunch = TTPause(span: TTSpan(hm(12, 0), hm(12, 30)), automatic: [],
+                            manual: [TTBreak(from: hm(12, 0), to: hm(12, 30))])
+        for edit in [TTEdit.setStart(nil), .setEnd(nil), .pause(lunch, .remove(.other)), .addWork(16 * 3600, 17 * 3600, ""),
                      .setCounting(true), .clearDay] {
             suite.expect(!TTEdits.refuses(sat, edit), "uncounted allows \(edit.name)")
         }
@@ -438,7 +460,7 @@ enum TimeTrackingRecordsTests {
         _ = apply(.setAbsence(TTAbsence(.vacation, half: false)), &vacation)
         suite.expect(vacation.absence == TTAbsence(.vacation, half: false), "edit: absence on an empty day")
         outcome = apply(.addBreak(hm(12, 0), hm(12, 30)), &vacation)
-        suite.expect(vacation.breaks.isEmpty && outcome.refusal == nil, "edit: absence locks silently")
+        suite.expect(vacation.breaks.isEmpty && outcome.before == outcome.after, "edit: an absence locks the other entries")
         // Today a whole-day absence deletes the recorded time, as part of the step.
         var today = TTDay(date: date(18))
         today.addPeriod(from: hm(8, 0), to: hm(10, 0))
@@ -446,19 +468,36 @@ enum TimeTrackingRecordsTests {
         suite.expect(today.periods.isEmpty && today.absence?.kind == .sick && outcome.before.periods?.count == 1,
                      "edit: absence today deletes the recorded time and remembers it")
         // Clearing today on a free day stops recording.
-        var sat = TTDay(date: date(18))
+        var sat = TTDay(date: date(21))
         sat.addPeriod(from: hm(9, 0), to: hm(10, 0))
         sat.freeDay = .counted
-        outcome = apply(.clearDay, &sat)
+        let onBreak = TTStatus.onBreak(since: at(21, 10, 0))
+        outcome = TTEdits.apply(.clearDay, to: &sat, settings: s, now: at(21, 14, 0), status: onBreak, texts, de)
         suite.expect(sat.periods.isEmpty && sat.freeDay == .stopped && outcome.before.periods != nil,
                      "edit: clearing a free day today stops recording")
-        // Removing by index.
+        suite.expect(outcome.before.live == onBreak, "edit: clearing remembers the break that ran")
+        // A break changes only as it was shown.
         var breaks = TTDay(date: date(17))
+        breaks.addPeriod(from: hm(8, 0), to: hm(17, 0))
         breaks.addBreak(from: hm(10, 0), to: hm(10, 30))
-        _ = apply(.removeBreak(3), &breaks)
-        suite.expect(breaks.breaks.count == 1, "edit: an index out of range changes nothing")
-        _ = apply(.removeBreak(0), &breaks)
-        suite.expect(breaks.breaks.isEmpty, "edit: the break goes")
+        let shown = breaks.pauseEntries(s)[0]
+        let other = TTPause(span: TTSpan(hm(11, 0), hm(11, 30)), automatic: [],
+                            manual: [TTBreak(from: hm(11, 0), to: hm(11, 30))])
+        outcome = apply(.pause(other, .remove(.other)), &breaks)
+        suite.expect(breaks.breaks.count == 1 && outcome.stale && outcome.refusal == de.breakStale,
+                     "edit: a break that is gone changes nothing")
+        outcome = apply(.pause(shown, .move(TTSpan(hm(12, 0), hm(12, 45)), .other)), &breaks)
+        suite.expect(breaks.breaks == [TTBreak(from: hm(12, 0), to: hm(12, 45))] && !outcome.stale
+                        && outcome.refusal == nil, "edit: the break moves")
+        _ = apply(.pause(breaks.pauseEntries(s)[0], .remove(.other)), &breaks)
+        suite.expect(breaks.breaks.isEmpty && breaks.work.isEmpty, "edit: the break goes")
+        // An end of work today during a break ends the day with the break.
+        var closing = TTDay(date: date(18))
+        closing.addPeriod(from: hm(8, 0), to: hm(12, 0))
+        let pausing = TTStatus.onBreak(since: at(18, 12, 0))
+        outcome = TTEdits.apply(.setEnd(hm(13, 30)), to: &closing, settings: s, now: now, status: pausing, texts, de)
+        suite.expect(closing.end == hm(12, 0) && outcome.before.live == pausing && outcome.before.suspendedAt == now.secs,
+                     "edit: the end of work during a break is its start")
     }
 
     private static func rowsGroupWeeksAndMissingDays(_ suite: TestSuite) {

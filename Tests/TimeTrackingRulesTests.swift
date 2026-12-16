@@ -29,6 +29,8 @@ enum TimeTrackingRulesTests {
         todaysTargetCountsOnlyAsFarAsWorked(suite)
         legalChecksSeeWorkOutsideTheFrame(suite)
         aDayWithOnlyTheFreeDayMarkIsNoEntry(suite)
+        consistencyOutsideNoticeAndTableShowTheSameMinutes(suite)
+        consistencySamePauseThresholdBeforeAndAfterAShortBreak(suite)
         englishTexts(suite)
     }
 
@@ -193,7 +195,7 @@ enum TimeTrackingRulesTests {
 
     private static func warnings(_ suite: TestSuite) {
         let s = TTSettings()
-        // Monday until 22:00, Tuesday from 07:00: only 9 h of rest.
+        // Monday until 22:00, Tuesday from 06:30: only 8:30 h of rest.
         let mon = dayWith(16, [(h(12, 0), h(22, 0))])
         let tue = dayWith(17, [(h(6, 30), h(12, 0))])
         let sat = dayWith(21, [(h(10, 0), h(11, 0))])
@@ -204,7 +206,7 @@ enum TimeTrackingRulesTests {
         suite.expect(!w.contains(where: isMaxHours), "exactly 10 h are allowed")
 
         w = TTWarning.dayWarnings(days, date: date(17), settings: s)
-        suite.expect(w.contains(.rest(rest: h(9, 0), outside: false)), "\(w)")
+        suite.expect(w.contains(.rest(rest: h(8, 30), outside: true)), "\(w)")
         let r = s.rules(date(17))
         let outside = TTWarning.outsideFrame(spans: [TTSpan(h(6, 30), h(7, 0))], frame: TTSpan(r.frameFrom, r.frameTo))
         suite.expect(w.contains(outside), "\(w)")
@@ -266,7 +268,7 @@ enum TimeTrackingRulesTests {
         let many = TTWarning.outsideFrame(spans: Array(repeating: TTSpan(0, 600), count: 4), frame: frame)
         suite.expect(many.text(de).hasPrefix("4 Zeiträume (0:40 Std.) außerhalb"), many.text(de))
         let late = TTWarning.outsideFrame(spans: [TTSpan(h(23, 22) + 34, TTLimits.dayEnd - 1)], frame: frame)
-        suite.expect(late.text(de).hasPrefix("23:23–24:00 Uhr außerhalb"), late.text(de))
+        suite.expect(late.text(de).hasPrefix("23:22–23:59 Uhr außerhalb"), late.text(de))
     }
 
     private static func limitAlertsAt945And10Hours(_ suite: TestSuite) {
@@ -634,7 +636,7 @@ enum TimeTrackingRulesTests {
         // A violation already in the counted time is not reported twice.
         let long = dayWith(18, [(h(5, 0), h(11, 0)), (h(11, 45), h(19, 0))])
         w = TTWarning.dayWarnings([long], date: date(18), settings: s)
-        suite.expect(w.filter(isMaxHours) == [.maxHours(work: h(11, 15), outside: false)], "\(w)")
+        suite.expect(w.filter(isMaxHours) == [.maxHours(work: h(13, 15), outside: true)], "\(w)")
         // A short glance at the Mac at night (under a minute) shortens no rest.
         let thu = dayWith(19, [(h(2, 0), h(2, 0) + 30), (h(8, 0), h(12, 0))])
         suite.expect(TTWarning.dayWarnings([wed, thu], date: date(19), settings: s).isEmpty, "a glance at night")
@@ -659,6 +661,31 @@ enum TimeTrackingRulesTests {
         // Such a day alone is no first recorded day either.
         suite.expect(s.missingWorkdays([marked], from: date(16), to: date(22), today: date(19)).isEmpty,
                      "no first recorded day")
+    }
+
+    private static func consistencyOutsideNoticeAndTableShowTheSameMinutes(_ suite: TestSuite) {
+        let s = TTSettings()
+        var different: [String] = []
+        for sec in 0..<60 {
+            let d = dayWith(16, [(h(5, 10) + sec, h(6, 40) + sec)])
+            let bounds = d.reportBounds(s)
+            let expected = "\(TTFormat.clock(bounds.start ?? 0))–\(TTFormat.clock(bounds.end ?? 0)) Uhr"
+            let text = TTWarning.dayWarnings([d], date: date(16), settings: s).first?.text(de) ?? ""
+            if !text.hasPrefix(expected) { different.append("\(expected) / \(text)") }
+        }
+        suite.expect(different.isEmpty, "the notice names the minutes of the table: \(different.first ?? "")")
+    }
+
+    private static func consistencySamePauseThresholdBeforeAndAfterAShortBreak(_ suite: TestSuite) {
+        let s = TTSettings()
+        for pause in [0, 15, 30, 45] {
+            var d = dayWith(16, [(h(6, 0), h(15, 45))])
+            d.addBreak(from: h(11, 30), to: h(11, 30) + pause * 60)
+            let required = TTWarning.dayWarnings([d], date: date(16), settings: s).compactMap { warning -> Int? in
+                if case let .breaks(required, _) = warning { return required } else { return nil }
+            }.first
+            suite.expect(required == (pause < 45 ? 45 * 60 : nil), "a break of \(pause) min: \(required ?? -1) required")
+        }
     }
 
     // MARK: English

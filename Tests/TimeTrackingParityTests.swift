@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// Byte-for-byte comparison with Tagwerk 1.7.0 (plan §6.2 and §6.3).
+/// Byte-for-byte comparison with Tagwerk 2.0.0 (plan §6.2 and §6.3).
 ///
 /// The fixtures in Tests/Fixtures/TimeTracking were made with Tagwerk itself:
 ///
@@ -17,12 +17,12 @@ import Foundation
 /// from 01.01.2026 (38.5 h on Mon–Thu, frame 06:30–20:00, minimum break 20 min,
 /// work on free days counted) and Tagwerk's preference keys in `settings`;
 /// `tagwerk-export-rules.md/.csv` are its exports from 01.05.2025 to
-/// 30.11.2026, a range that runs past the day of the export.
+/// 31.12.2026, a range that runs past the day of the export.
 ///
 /// Tagwerk exports with the real clock: the time of the export is in the
 /// Markdown ("Exportiert am … um … Uhr") and is read back from there, so the
 /// Swift export runs with the same "now". The data ends on 16.11.2026, before
-/// that day.
+/// that day. `Tools/time-tracking-testdata.py` writes the same test data.
 enum TimeTrackingParityTests {
     static let directory = "Tests/Fixtures/TimeTracking/"
 
@@ -44,7 +44,7 @@ enum TimeTrackingParityTests {
         let parsed = TTImport.parseFile(input)
         let checked = TTImport.check(parsed, now: now)
         suite.expect(checked.skipped.isEmpty && checked.days == parsed, "the test data imports without skipping")
-        suite.expect(parsed.count == 406, "406 days in the test data, as Tagwerk reports: \(parsed.count)")
+        suite.expect(parsed.count == 408, "408 days in the test data, as Tagwerk reports: \(parsed.count)")
         TimeTrackingStoreTests.withDirectory(suite, "parity") { dir in
             let db = try TimeTrackingDatabase(directory: dir, container: dir)
             try db.importDays(checked.days, now: now)
@@ -71,7 +71,7 @@ enum TimeTrackingParityTests {
                 let db = try TimeTrackingDatabase(directory: dir.appendingPathComponent("barforge"), container: dir)
                 let result = try TimeTrackingTagwerkImport.takeOver(from: source, into: db, defaults: defaults,
                                                                      now: rulesNow)
-                suite.expect(result.days == 406 && result.backup == nil, "406 days taken over")
+                suite.expect(result.days == 408 && result.backup == nil, "408 days taken over")
                 suite.expect(try db.connection.text("PRAGMA journal_mode") == "wal"
                              && db.connection.integer("PRAGMA application_id") == TimeTrackingDatabase.applicationID,
                              "the copy is Barforge's database in WAL mode")
@@ -85,7 +85,7 @@ enum TimeTrackingParityTests {
                              "Tagwerk's preferences arrive in UserDefaults")
                 suite.expect(settings.accountFrom == TTDate(year: 2026, month: 1, day: 1)
                              && settings.accountCarry == -12_600, "the time account stays in the database")
-                let to = TTDate(year: 2026, month: 11, day: 30)!
+                let to = TTDate(year: 2026, month: 12, day: 31)!
                 same(suite, "tagwerk-export-rules.md",
                      TTExport.markdown(days, from: first, to: to, now: rulesNow, settings: settings,
                                        appName: "Tagwerk", .de),

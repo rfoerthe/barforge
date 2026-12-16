@@ -20,8 +20,22 @@ Based on Vorssaint 3.4.6.
 
 ### Added
 - Settings → Features → Permissions lists Input Monitoring, which macOS asks for before Barforge can reach a Logitech MX mouse over Bluetooth. Accessibility usually covers it.
+- The Time Tracking inspector says for every break whether it was recorded automatically, entered by hand or combines both, and you can change it, remove it or record all of it as work away from the Mac. When you shorten or remove an automatic break, choose what you did in the time that becomes free, such as a call. The recorded locks stay, and one undo takes back the whole change.
+- Right-click a block in the week view of the Time Tracking records to add a break there, also during a meeting, or right-click a break to change, remove or record it as work. The week view can show all 24 hours.
+- Encrypt the Time Tracking database and its backups in Settings → Time Tracking → Data. The key is kept in your keychain, so recording still starts without a password. Barforge shows a recovery key to write down before it encrypts, and asks for it if the keychain entry is missing, for example on a new Mac. Without both, the records can't be opened. Exports are not encrypted, and older versions of Barforge can't open an encrypted database.
+- Taking over data from Tagwerk works with an encrypted Tagwerk database too. macOS asks whether Barforge may read its key, or you enter Tagwerk's recovery key.
+
+### Changed
+- Time Tracking follows Tagwerk 2.0.0. The start and end of work show when you really worked, also outside your working hours, in the panel, the records and exports. Only time within working hours counts toward the balance: with working hours from 07:00, work from 06:30 to 08:00 shows 06:30 as the start and counts one hour. Start and end can also be set outside working hours.
+- Time Tracking hints on breaks, rest periods and maximum hours, and the reminders during the day, include work outside your working hours.
+- A break entered in a meeting leaves the meeting as it was. Move or remove the break and that time is the meeting again.
+- Importing Markdown into Time Tracking skips a day whose breaks or work away from the Mac overlap and names it, whatever the order of the entries.
 
 ### Fixed
+- Time Tracking keeps the time between several meetings on a day you entered by hand with start and end of work.
+- Undo and redo in the Time Tracking records keep the time recorded since, and resume or end a running break or meeting as it was.
+- After working past midnight, you can set the start of work to the first unlock within working hours, so the time after midnight no longer counts for that day.
+- Several imports into Time Tracking within the same second each keep their own backup.
 - When macOS keeps Barforge from a Logitech MX mouse connected over Bluetooth, Settings → Mouse & Trackpad → Logitech MX mice says so and names the permission that is missing, instead of reporting that no mouse was found. The mouse connects as soon as you grant it, without turning the feature off and on.
 
 ## [1.1.0] - 2026-12-12

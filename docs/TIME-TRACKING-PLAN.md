@@ -1,6 +1,9 @@
 # Umsetzungsplan: Arbeitszeiterfassung (Time Tracking) – Portierung von Tagwerk
 
-Stand: 21.11.2026 · Quelle: Tagwerk 1.7.0 (Rust, ~22 000 Zeilen, 162 Tests) · Ziel: Barforge 1.0.7 (Swift 6.2, macOS 26)
+Stand: 16.12.2026 · Quelle: Tagwerk 2.0.0 (Rust) · Ziel: Barforge (Swift 6.2, macOS 26)
+
+Der Plan entstand am 21.11.2026 nach Tagwerk 1.7.0 (~22 000 Zeilen, 162 Tests) für Barforge 1.0.7. Was seither aus Tagwerk
+dazukam, steht in §10.
 
 > **Umsetzungsstand (22.11.2026):** M0 bis M8 sind umgesetzt, je ein Commit auf dem Branch
 > `claude/time-tracking-feature-plan-8aece7`. Alle Logik-Tests von Tagwerk sind portiert, die
@@ -11,6 +14,8 @@ Stand: 21.11.2026 · Quelle: Tagwerk 1.7.0 (Rust, ~22 000 Zeilen, 162 Tests) · 
 >   über Build und Tests geprüft, noch nicht von Hand in der laufenden App.
 > - Die Übersetzungen der 13 weiteren Sprachen stammen nicht von Muttersprachlern.
 > - M9 (Kommandozeile, Feiertage, Sommer- und Winterzeit) steht aus.
+>
+> **Nachtrag (16.12.2026):** Die Portierung entspricht Tagwerk 2.0.0 (§10).
 
 ## 1. Ziel und Abgrenzung
 
@@ -33,6 +38,8 @@ müssen übereinstimmen. Technisch und in der Bedienung folgt sie den Mustern vo
 | Prozess `--records`, Statusdatei `.status`, Abgleich über `PRAGMA data_version` | alles läuft in einem Prozess, ein gemeinsamer Store im Speicher |
 | `.lock` (nur eine Instanz) | Barforge läuft ohnehin nur einmal |
 | Import der alten `tagwerk.md` (Schema 0) | nur Import aus der Datenbank von Tagwerk 1.2 oder neuer (Schema 3) |
+| Neustart zum Ver- und Entschlüsseln (`crypt.rs` `request`, `apply_pending`) | Barforge hat nur eine Verbindung zur Datenbank und schließt sie zum Umstellen (§11) |
+| `update.rs` (Updates aus der App, seit 1.9.0, Banner im Menü seit 2.0.0) | Barforge aktualisiert sich selbst |
 
 ## 2. Grundsatzentscheidungen
 
@@ -43,7 +50,7 @@ Die Punkte E1 bis E3 sollten **vor Beginn** feststehen. Für alle anderen gibt e
 | E1 | **Sprachen.** Tagwerk gibt es nur auf Deutsch, Barforge verlangt für jedes Feature alle 15 Sprachen (`LocalizationTests`). | Englisch und Deutsch von Hand schreiben, die übrigen 13 Sprachen in Meilenstein M8 übersetzen. Bis dahin bleibt das Feature hinter `isBeta`. | Das Feature hat mehrere hundert Texte; die Tests lassen keine Sprache aus. |
 | E2 | **Arbeitszeitregeln.** Die Regeln aus ArbZG und Betriebsvereinbarung sind deutsch, Barforge wird international verwendet. | Den Regelsatz „Deutschland (ArbZG)“ als Standard übernehmen und abschaltbar machen („Keine gesetzlichen Hinweise“). Die Schwellen bleiben fest. | Das Verhalten bleibt so wie in Tagwerk, und die Hinweise stören außerhalb Deutschlands nicht. Ein Regelsatz für andere Länder lässt sich später ergänzen. |
 | E3 | **Übernahme der Daten aus Tagwerk.** | Unter Einstellungen › Time Tracking die Aktion „Daten aus Tagwerk übernehmen …“. Sie kopiert `~/Library/Application Support/Tagwerk/tagwerk.db` per `VACUUM INTO` und übernimmt die Einstellungen. Läuft Tagwerk (`de.foerther.tagwerk`), weist Barforge darauf hin. | Bei gleichem Schema ist die Übernahme verlustfrei. Laufen Tagwerk und Barforge gleichzeitig, erfassen beide doppelt. |
-| E4 | **Speicherung** | SQLite über das Systemmodul `import SQLite3` mit einem schlanken Wrapper, ohne externe Abhängigkeit. Das **Schema entspricht Tagwerk v3**: `periods`, `breaks`, `day_marks`, `work_blocks`, `absences`, `auto_counting`, `work_rules`. | CONTRIBUTING verbietet externe Pakete. Die Daten wachsen mit den Jahren, und die Tabellen von Tagwerk lassen sich so 1:1 übernehmen. JSON wie bei Scratchpad reicht für Backups, Import und Undo nicht aus. |
+| E4 | **Speicherung** | SQLite mit einem schlanken Wrapper (`SQLiteDatabase`). Anfangs über das Systemmodul `SQLite3`, seit dem Abgleich mit Tagwerk 2.0.0 über das mitgelieferte SQLCipher (§11). Das **Schema entspricht Tagwerk v3**: `periods`, `breaks`, `day_marks`, `work_blocks`, `absences`, `auto_counting`, `work_rules`. | Die Daten wachsen mit den Jahren, und die Tabellen von Tagwerk lassen sich so 1:1 übernehmen. JSON wie bei Scratchpad reicht für Backups, Import und Undo nicht aus. |
 | E5 | **Wo die Einstellungen liegen** | Einstellungen in `UserDefaults` (`DefaultsKey.timeTracking*`) mit Backup und Export wie in Barforge üblich. Die **datierten Arbeitszeitregeln** und das Zeitkonto (Startdatum, Übertrag) bleiben in der DB, weil sie zu den Daten gehören. | Für Einstellungen schreibt CONTRIBUTING UserDefaults und Backup vor. Erfasste Daten gehören nach CONTRIBUTING nicht in UserDefaults. |
 | E6 | **Zeitmodell** | Wie in Tagwerk: Uhrzeiten als Sekunden seit lokaler Mitternacht (`Int`, 0 bis 86 400), Datum als `LocalDate` (Jahr, Monat, Tag), halboffene `Span`. Sommer- und Winterzeit werden weiterhin nicht behandelt; das wird als bekannte Grenze dokumentiert. | Nur so lassen sich die Rust-Tests 1:1 portieren und die Ergebnisse vergleichen. |
 | E7 | **Menüleiste** | (a) Eine eigene Sektion **Time Tracking** im Menüpanel. (b) Optional ein eigenes Statussymbol mit dem Symbol von Tagwerk und der Arbeitszeit, nach dem Vorbild der Zwischenablage-Vorschau (`StatusItemController`). Zunächst kommen nur 2 bis 3 der 9 Symbolsätze, etwa Tagbogen, Schlossuhr und Tagesring. | Barforge hat ein einziges Hauptsymbol. Ein eigenes Symbol ist für Tagwerk-Nutzer aber wichtig. |
@@ -351,5 +358,45 @@ Diese Regeln gelten für alle Meilensteine ab M1.
 7. **Dateiköpfe:**
    - Neue Dateien beginnen mit `// SPDX-License-Identifier: GPL-3.0-or-later` und `// Copyright (C) 2026 Roland Foerther`.
    - Geänderte Upstream-Dateien bekommen die Zeile `Roland Foerther` unter der Zeile von Vorssaint, falls sie fehlt.
-8. **Technik:** Swift 6.2, keine externen Pakete. Der Zugriff auf die Datenbank läuft über `import SQLite3`.
+8. **Technik:** Swift 6.2. Der Zugriff auf die Datenbank läuft über `SQLiteDatabase` (`import SQLCipher`, Quelltext in `Sources/SQLCipher`).
 9. **Dateien:** Die Datenbank liegt unter `PrivateFileStore.containerURL/TimeTracking/timetracking.db`, die Backups unter `…/TimeTracking/backups/`.
+
+## 10. Abgleich mit Tagwerk 2.0.0
+
+Übernommen sind die fachlichen Änderungen aus Tagwerk 1.9.1 und 2.0.0 und die Verschlüsselung aus 1.8.0 (§11). Version
+1.9.0 (Updates) betrifft nur Tagwerk (§1).
+
+| Thema | Verhalten | Ort |
+|---|---|---|
+| Grenzen und Anrechnung | `reportBounds` und `editBounds` nennen die tatsächlichen Uhrzeiten, der Rahmen begrenzt nur die Anrechnung. Beginn und Feierabend dürfen außerhalb liegen. | `TTDay`, `TTExport`, `TTRecords`, `TTWeekLayout` |
+| Pausen | `TTPause` fasst Sperren und eingetragene Pausen zusammen (automatisch, manuell, kombiniert). `TTPauseChange` verschiebt, entfernt oder bucht sie als Ganzes. | `TTDay`, `TTEdits`, `RecordsBreaks`, `RecordsInspector`, `RecordsWeekView` |
+| Pause im Termin | `addBreak` schneidet Arbeit ohne Mac nicht mehr. `visibleWork` zeigt die sichtbaren Teile. | `TTDay` |
+| Hinweise und Erinnerungen | Die Prüfungen nach ArbZG und die Erinnerungen rechnen mit der tatsächlichen Arbeit. | `TTWarnings`, `TTTracker` |
+| Widerrufen | `applyHistory` setzt eine beendete Unterbrechung oder Arbeit ohne Mac fort und behält, was seither erfasst wurde. | `TTEdits`, `TimeTrackingEngine`, `RecordsModel` |
+| Status | `outsideRunning`: Der Mac erfasst, aber außerhalb des Rahmens zählt nichts. | `TTStatus`, `TTMenu` |
+| Feierabend in der Pause | Der Tag endet spätestens mit dem Beginn der laufenden Unterbrechung (`closingTime`). | `TTTracker`, `TTMenu` |
+| Import | Überlappende Pausen, überlappende Arbeit ohne Mac und Grenzen innerhalb einer Pause werden übersprungen. | `TTImport` |
+
+Die neuen `#[test]`s stehen in den vorhandenen Dateien, die zu Pausen und Widerrufen in
+`Tests/TimeTrackingHistoryTests.swift`. Die Fixtures unter `Tests/Fixtures/TimeTracking/` stammen aus Tagwerk 2.0.0. Nicht
+übernommen ist `testdata/verify_testdata.py`, weil es das Programm Tagwerk prüft; in Barforge leistet das
+`TimeTrackingParityTests`.
+
+## 11. Verschlüsselung
+
+Portiert aus `crypt.rs`. Verfahren, Schlüssel und Dateiformat sind dieselben wie in Tagwerk: SQLCipher 4.20 mit
+Standardeinstellungen und CommonCrypto, ein zufälliger Schlüssel mit 256 Bit, roh übergeben (`x'…'`). Der
+Wiederherstellungsschlüssel ist derselbe Schlüssel in Hex-Schreibweise.
+
+| Thema | Umsetzung | Ort |
+|---|---|---|
+| SQLCipher | Amalgamation aus `sqlcipher-src` 420.0.0, wie in Tagwerks `Cargo.lock`. `build.sh` prüft die Summen aus `UPSTREAM.md` und übersetzt sie einmal. Auch Sleep & Wake nutzt sie, unverschlüsselt. | `Sources/SQLCipher` |
+| Schlüssel | Wird beim Freigeben überschrieben und nie ausgegeben. | `DatabaseKey` |
+| Schlüsselbund | Dienst ist die Bundle-ID (die Developer-Variante hat also einen eigenen Eintrag), Konto „Time Tracking“. Tests nutzen einen Speicher im Prozess. | `TimeTrackingKeychain` |
+| Umstellen | Neue Datei schreiben, prüfen, alte ersetzen; danach die Backups. Die Erfassung lässt die Datenbank dafür kurz los, ein Neustart wie in Tagwerk ist nicht nötig. | `TimeTrackingEncryption`, `TimeTrackingService.convertDatabase` |
+| Fehlender Schlüssel | Barforge fragt beim Start einmal nach dem Wiederherstellungsschlüssel, danach über den Knopf im Panel und in den Einstellungen. | `TimeTrackingKeyPrompt` |
+| Übernahme aus Tagwerk | Verschlüsselt oder nicht, in beide Richtungen. Den Schlüssel liest Barforge nach Rückfrage von macOS aus Tagwerks Eintrag, sonst fragt es nach Tagwerks Wiederherstellungsschlüssel. | `TimeTrackingTagwerkImport` |
+
+Anders als das SQLite von macOS löscht SQLCipher die Dateien `-wal` und `-shm`, wenn sich die letzte Verbindung schließt.
+Daran erkennt `convertFile`, ob noch ein anderes Programm die Datenbank offen hat. Die Tests stehen in
+`Tests/TimeTrackingEncryptionTests.swift`.

@@ -510,6 +510,8 @@ enum SettingsDirectory {
                                                  timeTracking.autoWorkdaysOnly, timeTracking.permission,
                                                  timeTracking.notifyLimit, timeTracking.notifyBreak,
                                                  timeTracking.dataFolder, timeTracking.takeOver,
+                                                 FeatureStrings.timeTrackingEncryption(language).toggle,
+                                                 FeatureStrings.timeTrackingEncryption(language).keyTitle,
                                                  timeTracking.resetDefaults, timeTracking.sheetNewTitle,
                                                  timeTracking.regularHours, timeTracking.workdays,
                                                  timeTracking.frame, timeTracking.minBreak]),
