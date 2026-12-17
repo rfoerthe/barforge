@@ -89,12 +89,8 @@ enum FeatureHubLayoutTests {
             runtime.needsRestartToUnload = false
             runtime.offersNeverUsed = false
         }
-        func settle(_ target: NSView? = nil) {
-            let deadline = Date().addingTimeInterval(0.3)
-            while Date() < deadline {
-                (target ?? host).layoutSubtreeIfNeeded()
-                RunLoop.current.run(until: min(deadline, Date().addingTimeInterval(0.01)))
-            }
+        func settle(_ target: NSView? = nil, animated: Bool = false) {
+            TestLayout.settle(target ?? host, animated: animated)
         }
         settle()
         guard let scroll = descendant(NSScrollView.self, in: host) else {
@@ -144,7 +140,7 @@ enum FeatureHubLayoutTests {
                     runtime.offersNeverUsed = offers
                     runtime.needsRestartToUnload = restart
                 }
-                settle()
+                settle(animated: true)
                 suite.expect(abs(scroll.contentView.bounds.minY - offset) < 2,
                              "a visible notice leaves the viewport at \(offset)pt")
             }
@@ -222,7 +218,7 @@ enum FeatureHubLayoutTests {
                                  "removing the notice clamps the viewport before the next layout")
                 }
             }
-            settle()
+            settle(animated: true)
             let current = rowFrame(lastFeature)
             suite.expect(abs(scroll.contentView.bounds.minY - offset) < 2,
                          "two pending notice changes preserve the distance from the bottom")
@@ -251,7 +247,7 @@ enum FeatureHubLayoutTests {
                 withAnimation(.easeOut(duration: 0.22)) {
                     runtime.needsRestartToUnload = restart
                 }
-                settle()
+                settle(animated: true)
                 let current = rowFrame(feature)
                 suite.expect(current.map { host.bounds.contains($0) } == true,
                              "\(feature.rawValue) stays visible when the offscreen restart notice is \(restart ? "added" : "removed")")
@@ -268,7 +264,7 @@ enum FeatureHubLayoutTests {
                     runtime.offersNeverUsed = offers
                     runtime.needsRestartToUnload = restart
                 }
-                settle()
+                settle(animated: true)
                 let current = rowFrame(feature)
                 suite.expect(current.map { host.bounds.contains($0) } == true,
                              "\(feature.rawValue) stays visible when the offscreen never-used offer is \(offers ? "added" : "removed")")

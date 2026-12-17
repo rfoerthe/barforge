@@ -15,10 +15,14 @@ concurrency:
 jobs:
   # The oldest toolchain that can build for macOS 26, Barforge's minimum:
   # Xcode 26.0.1 with Swift 6.2 and the macOS 26.0 SDK.
-  compatibility:
-    name: Swift 6.2 compatibility
+  swift62:
+    name: Swift 6.2 / ${{ matrix.task }}
     runs-on: macos-26
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [app, tests]
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.0.1.app/Contents/Developer
     steps:
@@ -32,31 +36,64 @@ jobs:
           test "$(xcrun --sdk macosx --show-sdk-version)" = "26.0"
 
       - name: Build
+        if: matrix.task == 'app'
         run: ./build.sh
 
       - name: Selftest
+        if: matrix.task == 'app'
         run: ./build/Barforge --selftest
 
       - name: Unit tests
+        if: matrix.task == 'tests'
         run: ./build.sh --test
 
-  build:
-    name: Build & selftest
+  macos26:
+    name: macOS 26 / ${{ matrix.task }}
     runs-on: macos-26
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [app, tests]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
       - name: Build
+        if: matrix.task == 'app'
         run: ./build.sh
 
       - name: Selftest
+        if: matrix.task == 'app'
         run: ./build/Barforge --selftest
 
       - name: Package DMG
+        if: matrix.task == 'app'
         run: ./Tools/make-dmg.sh
 
       - name: Unit tests
+        if: matrix.task == 'tests'
         run: ./build.sh --test
+
+  # These keep the check names stable. Each check requires a successful
+  # matrix result, including both the app and the test run.
+  compatibility:
+    name: Swift 6.2 compatibility
+    needs: swift62
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.swift62.result }}" = success
+
+  build:
+    name: Build & selftest
+    needs: macos26
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.macos26.result }}" = success
