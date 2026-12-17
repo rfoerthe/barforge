@@ -67,11 +67,14 @@ extension FeatureStrings {
     static func timeTrackingEncryption(_ language: AppLanguage) -> TimeTrackingEncryptionStrings {
         switch language {
         case .enUS: return .enUS
+        case .nl: return .nl
         case .ptBR: return .ptBR
         case .tr: return .tr
         case .ru: return .ru
         case .es: return .es
+        case .ca: return .ca
         case .sk: return .sk
+        case .cs: return .cs
         case .de: return .de
         case .fr: return .fr
         case .it: return .it

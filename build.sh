@@ -461,6 +461,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/DockClick/DockClickSupport.swift
         Sources/Vorssaint/Services/Finder/CutPasteProgressSupport.swift
         Sources/Vorssaint/Services/Finder/CutPastePrivilegeSupport.swift
+        Sources/Vorssaint/Services/Finder/FinderCutPasteKeySupport.swift
         Sources/Vorssaint/Services/Finder/FinderPasteImageSupport.swift
         Sources/Vorssaint/Services/MiddleClick/MiddleClickSupport.swift
         Sources/Vorssaint/Services/MouseNavigation/MouseNavigationSupport.swift
@@ -470,6 +471,10 @@ if (( TEST )); then
         Sources/Vorssaint/Services/LogitechMX/HIDPPSupport.swift
         Sources/Vorssaint/Services/LogitechMX/LogitechMXSupport.swift
         Sources/Vorssaint/Core/LogitechMXStrings.swift
+        Sources/Vorssaint/Core/SpeedTestStrings.swift
+        Sources/Vorssaint/Core/ForkStrings+Catalan.swift
+        Sources/Vorssaint/Core/ForkStrings+Czech.swift
+        Sources/Vorssaint/Core/ForkStrings+Dutch.swift
         Sources/Vorssaint/Services/DiskUsage/DiskUsageTree.swift
         Sources/Vorssaint/Services/DiskUsage/DiskUsageSupport.swift
         Sources/Vorssaint/Services/DiskUsage/DiskUsageScanner.swift
@@ -489,6 +494,9 @@ if (( TEST )); then
         Sources/Vorssaint/Core/PowerManagementStrings+PortugueseBR.swift
         Sources/Vorssaint/Core/PowerManagementStrings+Russian.swift
         Sources/Vorssaint/Core/PowerManagementStrings+Slovak.swift
+        Sources/Vorssaint/Core/PowerManagementStrings+Dutch.swift
+        Sources/Vorssaint/Core/PowerManagementStrings+Czech.swift
+        Sources/Vorssaint/Core/PowerManagementStrings+Catalan.swift
         Sources/Vorssaint/Core/PowerManagementStrings+Spanish.swift
         Sources/Vorssaint/Core/PowerManagementStrings+Turkish.swift
         Sources/Vorssaint/Core/PowerManagementStrings+Ukrainian.swift
@@ -514,6 +522,9 @@ if (( TEST )); then
         Sources/Vorssaint/Core/TimeTrackingStrings+PortugueseBR.swift
         Sources/Vorssaint/Core/TimeTrackingStrings+Russian.swift
         Sources/Vorssaint/Core/TimeTrackingStrings+Slovak.swift
+        Sources/Vorssaint/Core/TimeTrackingStrings+Dutch.swift
+        Sources/Vorssaint/Core/TimeTrackingStrings+Czech.swift
+        Sources/Vorssaint/Core/TimeTrackingStrings+Catalan.swift
         Sources/Vorssaint/Core/TimeTrackingStrings+Spanish.swift
         Sources/Vorssaint/Core/TimeTrackingStrings+Turkish.swift
         Sources/Vorssaint/Core/TimeTrackingStrings+Ukrainian.swift
@@ -617,6 +628,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Switcher/AppFullscreenWindows.swift
         Sources/Vorssaint/Services/Switcher/SpaceHopSupport.swift
         Sources/Vorssaint/Services/Switcher/WindowUseOrder.swift
+        Sources/Vorssaint/Services/Switcher/SwitcherFocusBurst.swift
         Sources/Vorssaint/Services/Switcher/WindowEnumeratorAccessibilityPrefetch.swift
         Sources/Vorssaint/Services/Metrics/MetricFormat.swift
         Sources/Vorssaint/Services/Metrics/VMStatisticsDecoder.swift
@@ -671,7 +683,8 @@ if (( TEST )); then
     swiftc -Onone -incremental -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" \
         -module-name VorssaintTests -output-file-map "$TEST_OUTPUT_FILE_MAP" \
         -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" \
-        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${CORE_AUDIO_TAP_FLAGS[@]}" "${GIF_CODEC_FLAGS[@]}" "${SQLCIPHER_FLAGS[@]}" \
+        "${VM_STATISTICS_COMPAT_FLAGS[@]}" "${HID_EVENT_SYSTEM_FLAGS[@]}" \
+        "${CORE_AUDIO_TAP_FLAGS[@]}" "${GIF_CODEC_FLAGS[@]}" "${SQLCIPHER_FLAGS[@]}" \
         "${TEST_SOURCES[@]}" "${GIF_CODEC_OBJECTS[@]}" "${SQLCIPHER_LINK[@]}" -o build/metrics-tests
     test_status=0
     ./build/metrics-tests "${TEST_ARGS[@]}" || test_status=$?

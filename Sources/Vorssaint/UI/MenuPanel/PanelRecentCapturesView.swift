@@ -45,6 +45,9 @@ struct RecentCapturesView: View {
             content
         }
         .onAppear { history.reload() }
+        .onChange(of: visibleEntries.contains { $0.kind == .screenshot }, initial: true) { _, hasImages in
+            if hasImages { history.prepareForCopy() }
+        }
         .confirmationDialog(text.clear,
                             isPresented: $confirmingClear,
                             titleVisibility: .visible) {
@@ -121,6 +124,7 @@ struct RecentCapturesView: View {
                         .truncationMode(.middle)
                 }
                 Text(entry.createdAt, style: .relative)
+                    .environment(\.locale, l10n.language.formattingLocale())
                     .font(.system(size: 9.5))
                     .foregroundStyle(.tertiary)
                 HStack(spacing: 6) {
@@ -129,6 +133,20 @@ struct RecentCapturesView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.mini)
+                    if entry.kind == .screenshot {
+                        let copy = FeatureStrings.screenshot(l10n.language).copyButton
+                        Button {
+                            history.copy(entry)
+                        } label: {
+                            Image(systemName: "doc.on.doc")
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                        .help(copy)
+                        .accessibilityLabel(copy)
+                        .disabled(history.copyChangeCount == nil)
+                    }
                     Button {
                         history.remove(entry)
                     } label: {
