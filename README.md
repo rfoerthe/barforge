@@ -152,7 +152,7 @@ Reorder or hide panel sections, choose a compact layout, and export settings to 
 
 ## Barforge and Vorssaint compared
 
-Barforge 1.1.0 is based on Vorssaint 3.4.6 and brings every feature of that release except those listed as only in Vorssaint. The table shows only the differences: every other feature in the list above works the same in both apps.
+Barforge 1.2.0 is based on Vorssaint 3.4.6 and brings every feature of that release except those listed as only in Vorssaint. The table shows only the differences: every other feature in the list above works the same in both apps.
 
 | | Barforge | Vorssaint |
 | --- | :---: | :---: |

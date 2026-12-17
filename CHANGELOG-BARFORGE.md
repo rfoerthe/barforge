@@ -14,7 +14,7 @@ release's entries from this file first, then the notes of the Vorssaint releases
 it brings: those after the previous release's base up to its own, read from
 CHANGELOG.md.
 
-## [Unreleased]
+## [1.2.0] - 2026-12-17
 
 Based on Vorssaint 3.4.6.
 
@@ -24,12 +24,28 @@ Based on Vorssaint 3.4.6.
 - Right-click a block in the week view of the Time Tracking records to add a break there, also during a meeting, or right-click a break to change, remove or record it as work. The week view can show all 24 hours.
 - Encrypt the Time Tracking database and its backups in Settings → Time Tracking → Data. The key is kept in your keychain, so recording still starts without a password. Barforge shows a recovery key to write down before it encrypts, and asks for it if the keychain entry is missing, for example on a new Mac. Without both, the records can't be opened. Exports are not encrypted, and older versions of Barforge can't open an encrypted database.
 - Taking over data from Tagwerk works with an encrypted Tagwerk database too. macOS asks whether Barforge may read its key, or you enter Tagwerk's recovery key.
+- Barforge is now available in Dutch, Czech and Catalan. Thanks to @createthisnl, @Ales1719, @rgrvlsk and @alarno.
+- Choose “Paste as plain text” in clipboard history to paste an item without replacing your previous copy. Thanks to @iva-zhu and @jphughan1.
+- Click the countdown to cancel a screenshot or recording before it starts. Thanks to @ismailnakkar.
+- Copy a screenshot directly from Recent Captures. Thanks to @JoSsArNaUd.
+- Choose which apps show window previews in the Dock. You can include or exclude the apps on your list. Thanks to @ywu73 and @pengpoom.
+- You can turn off the pop-up after copying text from the screen. QR codes and empty results still show feedback. Thanks to @ywu73 and @EliezerDimbert.
 
 ### Changed
 - Time Tracking follows Tagwerk 2.0.0. The start and end of work show when you really worked, also outside your working hours, in the panel, the records and exports. Only time within working hours counts toward the balance: with working hours from 07:00, work from 06:30 to 08:00 shows 06:30 as the start and counts one hour. Start and end can also be set outside working hours.
 - Time Tracking hints on breaks, rest periods and maximum hours, and the reminders during the day, include work outside your working hours.
 - A break entered in a meeting leaves the meeting as it was. Move or remove the break and that time is the meeting again.
 - Importing Markdown into Time Tracking skips a day whose breaks or work away from the Mac overlap and names it, whatever the order of the entries.
+- Barforge stays based on Vorssaint 3.4.6 and brings the changes Vorssaint made since then that it has not released yet, listed here, except those for the Dynamic Island with its AI Agents and for Fan Control, which Barforge does not include.
+- Balanced and Small file ask the Mac to favor export speed when supported. The time and file size depend on the recording and the Mac.
+- The recording editor has a new Fast option for video. It saves at up to 30 fps. High prioritizes image quality.
+- The Music app blocker's switch is now named “Stop media keys from opening Music”, and its caption says that wireless headphones can still open the app, because macOS sends their commands without a key. Thanks to @Golubb, @messiosd-lang and @milchi03.
+- The window switcher skips unnecessary accessibility requests for background helpers while keeping their windows grouped with the right app. Thanks to @jJup0.
+- Menu bar metrics skip redundant updates when the displayed values and layout stay the same. Thanks to @Stooovie and @T-Tonic.
+- The window switcher checks windows less often when a title changes rapidly in the background. Thanks to @signingoff-dubey.
+- The microphone and system audio prompts and the permissions guide explain audio-only recordings, streaming and sharing.
+- The video quality menu explains how Small file changes the picture dimensions and when these settings apply.
+- Scratchpad does less work when you open or close the preview of a long note.
 
 ### Fixed
 - Time Tracking keeps the time between several meetings on a day you entered by hand with start and end of work.
@@ -37,6 +53,61 @@ Based on Vorssaint 3.4.6.
 - After working past midnight, you can set the start of work to the first unlock within working hours, so the time after midnight no longer counts for that day.
 - Several imports into Time Tracking within the same second each keep their own backup.
 - When macOS keeps Barforge from a Logitech MX mouse connected over Bluetooth, Settings → Mouse & Trackpad → Logitech MX mice says so and names the permission that is missing, instead of reporting that no mouse was found. The mouse connects as soon as you grant it, without turning the feature off and on.
+- Clicking an app in the Dock no longer moves all of its windows to the top of the window switcher list, only the one that takes focus. Thanks to @iva-zhu and @Roconx.
+- New File shows up in Finder on network shares and external disks, including ones connected after Barforge starts or while the extension starts. Thanks to @nimakarimi97 and @tgo-dl.
+- The icons in the Finder New File menu are white in Dark Mode instead of black and hard to see. Thanks to @hexwarrior6 and @mrallanklein.
+- Finder cut and paste follows the keyboard layout, so Command-X, Command-C and Command-V work on Dvorak and other layouts where those letters sit on other keys. Finder no longer starts a second file operation when a slow check has already let Paste through. Thanks to @mbastakis and @Nikhil-Nagendra.
+- Cleaner opens a group with thousands of files right away instead of freezing Barforge. A group shows its 100 largest files first, with a row to show more, and its checkbox shows a dash when only part of the group is selected. Thanks to @SlimeNull.
+- Cleaner leaves device support files unchecked and skips automatic cleanup of build data while Xcode is open. Thanks to @signingoff-dubey.
+- Scheduled cleanups and scans can run again after you close the last Cleaner window during a cleanup, or turn Cleaner off and back on during an unattended scan.
+- Cleaner and Uninstaller return to the start screen the next time you open them after a successful cleanup. Thanks to @7Eshaan and @sringesh.
+- When macOS refuses to turn a display back on, Barforge keeps trying on the next wake or lid opening and no longer turns that display off again. Before it tries again, it checks the monitor's identity; if the connection is ambiguous, click again to turn it on. Thanks to @araba-u and @Revita1ize.
+- If macOS gives a monitor a new ID after you reconnect it, the brightness slider remembers its last level instead of jumping back to 50%. This works during the same session when the monitor has a unique serial number. Thanks to @Valexander7 and @Joshua-JES-AI.
+- A monitor that briefly stops answering after the Mac wakes gets its real brightness level back, even with its speaker controls off. Thanks to @maheshsaiganesh.
+- The speaker slider can pick up volume changes made on the monitor when you return to the panel or move the pointer over the control. Thanks to @nailfaker.
+- The entire “More options” row in Displays and Screenshot settings expands and collapses the controls. Thanks to @Bald-M and @nailfaker.
+- The window switcher lists the Premiere Pro project window, and Window Layout shortcuts and the green button work on it. Thanks to @Flittis and @raulpop8.
+- Dock previews, the window switcher and the Command Bar also skip the Feishu and Lark watermark overlay when the app's windows are on another desktop or in full screen. Thanks to @guoyida.
+- The window switcher goes straight to a window on another desktop even if its app opened it late in a long session, such as a private window in Safari. Thanks to @JustinFB.
+- A slow response in the window switcher no longer lets one key close windows in two apps.
+- Dock previews stay open while you use a window's context menu. Thanks to @ywu73 and @thelittlecodingpenguin.
+- The recording editor uses the original 30 or 60 fps setting when you save a recording, even after long still sections. Fast caps the frame rate at 30 fps.
+- A screen recording that ended on a still screen is saved with its full length. The video used to stop at the last change while the sound kept playing. The recorder also retries the final frame when the encoder is busy at stop time.
+- If you quit just after stopping a video, Barforge shows that it is still saving. You can quit or retry a settings import once the video is ready. A new quit request after 20 seconds can still interrupt a stalled save.
+- Copying a recent screenshot stops if the image or its temporary file changes while the clipboard is busy. Copied screenshots use the same verified folder for saving and cleanup, and cleanup skips files Barforge cannot identify as its own.
+- Recent screenshots and recordings show the time since capture in the app language.
+- Snippets with line breaks, the Command Bar and clipboard history paste on keyboard layouts where V sits on another key, such as Dvorak and Turkish F. Thanks to @mbastakis.
+- With Paste as plain text set to Command-V, a snippet with line breaks is inserted instead of only erasing its trigger. Thanks to @gmakstutis and @Xander-AJ.
+- Text Snippets skips an expansion when the last key has already reached the app. It also checks the destination before a delayed paste.
+- Clipboard history and the Command Bar cancel a pending paste if the destination changes or the shortcut would send a different command. Paste Image as File skips a delayed paste in Finder if the copy or the destination changes; if a read takes more than a second, you may need to paste again.
+- Clipboard history opens above floating windows. Thanks to @mesqueeb for reporting and fixing this.
+- Super Key turns on when a keyboard has its own key mappings from another app, and leaves those mappings in place. Thanks to @Helloworld862 and @azharpratama.
+- Super Key checks the keyboard mappings again when a keyboard reconnects or the Mac wakes, and tracks changes separately on each keyboard. It skips remapping if macOS cannot identify the keyboards safely. Thanks to @Polovinkin, @andreasmartin and @LechTheMitch.
+- Restart and Shut Down in the Command Bar respect the macOS setting for reopening windows when you log back in. Thanks to @pauloo27.
+- The Command Bar finds system utilities such as Keychain Access. Thanks to @iva-zhu and @khaled-0.
+- The Command Bar restores the keyboard layout on close or quit without starting disabled features. Thanks to @iva-zhu.
+- Holding Return in the Command Bar no longer confirms an action by itself. Press Return again or click to confirm.
+- On macOS 27, Focus follows mouse gives the window under the pointer keyboard focus again when “Bring the window to the front” is off. Thanks to @Mujtaba1i, @jgallinari and @mujtaba1i1.
+- After clicking the desktop, you can use Focus follows mouse to type in a Finder window again. Thanks to @Mujtaba1i.
+- Apps on the Leave Alone list receive the original scroll wheel movement even when macOS can't identify the window under the pointer. Thanks to @Valexander7 and @moedwyn.
+- The Back and Forward buttons on your mouse work in Open and Save dialogs. Thanks to @abhinandmv and @devHamid93.
+- After a pause in input handling, Cleaning Mode, shortcut recording and the green window button ignore unfinished gestures.
+- App Updates finds a Homebrew update it missed because the app's file name has a hyphen and the catalog name uses a space. Thanks to @Valexander7 and @MrSergioRodrigo.
+- App Updates no longer offers an update you already have when the published version includes a build number that the app lists separately. Thanks to @priyanshuwalia and @U-EMP02.
+- App Updates skips package updates when it cannot tell which copy is installed or which package owns it. Excluding an app no longer makes an update appear to belong to another app with a similar name, and App Updates checks your preferences again before sending more requests.
+- The time of the last check in App Updates uses the same language as the rest of Barforge.
+- An idle helper process no longer interrupts playback when you move an app's volume slider through 100%. If the mixer has received only silence on the default output, macOS takes over playback at 100%. Thanks to @Ibra-U and @jdanieluribe1-hub.
+- The volume mixer gives quiet apps a stronger boost above 100%. Your saved levels keep the same loudness, so a slider above 100% may move down after the update. Thanks to @Mahmutakin99 and @humantolik.
+- Muting an app or turning it down works while switching audio outputs. A failed switch no longer applies a volume increase to the previous output.
+- The Mic Mute shortcut can turn the microphone back on without restarting Barforge after a temporary failure to find the audio input. Thanks to @godorowski.
+- Double-clicking a file on the Shelf opens it again, and a replacement at its old location can no longer open in its place. Thanks to @iva-zhu and @Bald-M.
+- The Shelf keeps track of the original file after a move or restart. If the file cannot be verified, add it again to open it with a double click. Files on the Shelf keep working after you edit and save them in apps that replace the file on each save, and the Shelf menu no longer opens a different file that takes the original file's name while the menu is open.
+- Images dragged from a browser can appear on the Shelf without waiting for a stalled transfer. Thanks to @tenbux and @topluci.
+- Undo in Scratchpad no longer brings back text from another note when both notes have the same contents. Scratchpad checks the right task after you edit accented text, and a click from a previous tab no longer changes a note with identical text.
+- Quit on Close keeps apps open if a window is minimized or the last window check fails. Thanks to @Renginiuveidrodis.
+- Keep Awake respects the Power rule delay even if you unplug the Mac just after starting an open-ended session.
+- The Features list keeps your place when the restart or unused features notice changes twice in a row. Thanks to @COMEBACKISREAL.
+- The Czech and Dutch Zoom commands, the Czech Edit menu and the Catalan Go menu match macOS. The Czech instructions for restoring the Finder toolbar button use the correct menu name. Thanks to @Ales1719, @createthisnl, @rgrvlsk and @alarno for the translations.
 
 ## [1.1.0] - 2026-12-12
 
